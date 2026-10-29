@@ -2,6 +2,7 @@ import { pointerIntersection } from "@dnd-kit/collision";
 import { useSortable } from "@dnd-kit/react/sortable";
 import { GripVertical } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { TabRowActions } from "./TabRowActions";
 import { TabFavicon, ViewedCheckbox } from "./TabContentParts";
 import { openSavedLink } from "./tabLinkEvents";
@@ -91,21 +92,34 @@ export function SortableTabRow({
             <p className="truncate text-[13px] text-[#626a60]">
               {tab.content.domain}
             </p>
-            <div className="flex flex-wrap gap-x-2">
-              {tab.annotations.tags.slice(0, 3).map(tag => (
+          </>
+        )}
+      </div>
+      <div
+        className={`flex w-full items-center justify-end gap-3 sm:w-auto ${tab.annotations.tags.length ? "sm:max-w-[60%] sm:shrink-0" : ""}`}
+      >
+        {tab.annotations.tags.length > 0 && (
+          <div
+            aria-label="Tab tags"
+            className={`flex min-w-0 flex-1 flex-wrap justify-end gap-0.5 ${compact ? "max-h-[38px] overflow-y-auto" : ""}`}
+          >
+            {tab.annotations.tags.map(tag => (
+              <Badge
+                key={tag}
+                className="min-w-0 px-1.5 py-0 text-[10px] leading-4"
+              >
                 <button
-                  key={tag}
-                  className="break-all text-[13px] text-[#596353] hover:underline"
+                  type="button"
+                  title={`Filter by #${tag}`}
+                  className="truncate rounded-sm hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                   onClick={() => actions.onFilterTag(tag)}
                 >
                   #{tag}
                 </button>
-              ))}
-            </div>
-          </>
+              </Badge>
+            ))}
+          </div>
         )}
-      </div>
-      <div className="flex w-full items-center justify-end gap-3 sm:w-auto">
         <ViewedCheckbox
           tab={tab}
           hidden={lifecycle.lifecycleMode === "hidden"}

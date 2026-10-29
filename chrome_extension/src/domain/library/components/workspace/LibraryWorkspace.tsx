@@ -650,6 +650,7 @@ export function LibraryWorkspace() {
             tab={editingTab}
             groups={groups}
             propertySchema={vault.propertySchema}
+            availableTags={vault.library.tags.map(tag => tag.name)}
             actions={{
               onChange: setEditingTab,
               onClose: () => setEditingTab(null),

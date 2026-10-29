@@ -254,3 +254,66 @@ test("board can move a tab back into virtual Unassigned", async ({ page }) => {
       .getByTestId("grouped-tab-t-research")
   ).toBeVisible();
 });
+
+for (const view of ["Standard", "Compact"]) {
+  test(`${view} shows tag badges between truncated titles and Viewed`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openSchemaV5Library(page);
+    await page.evaluate(() => {
+      const vault = JSON.parse(localStorage.getItem("tabvault-v3")!);
+      vault.library.tabs[0].annotations.tags = [
+        "product",
+        "design",
+        "reading",
+        "work",
+        "research",
+        "a-very-long-tag-name-that-must-fit",
+      ];
+      localStorage.setItem("tabvault-v3", JSON.stringify(vault));
+    });
+    await page.reload();
+    await page
+      .getByRole("button", { name: `${view} tab view`, exact: true })
+      .click();
+    const row = page.getByTestId("tab-row-t-1001");
+    const tags = row.getByLabel("Tab tags", { exact: true });
+    await expect(tags.locator('[data-slot="badge"]')).toHaveCount(6);
+    const titleBox = (await row.getByRole("link").boundingBox())!;
+    const tagsBox = (await tags.boundingBox())!;
+    const viewedBox = (await row.getByRole("checkbox").boundingBox())!;
+    expect(tagsBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
+    expect(tagsBox.x + tagsBox.width).toBeLessThan(viewedBox.x);
+    expect(
+      await row
+        .getByRole("link")
+        .evaluate(node => node.scrollWidth > node.clientWidth)
+    ).toBe(true);
+    if (view === "Compact") {
+      expect((await row.boundingBox())!.height).toBe(45);
+      expect(tagsBox.height).toBeLessThanOrEqual(38);
+      const first = (await tags
+        .locator('[data-slot="badge"]')
+        .nth(0)
+        .boundingBox())!;
+      const last = (await tags
+        .locator('[data-slot="badge"]')
+        .nth(5)
+        .boundingBox())!;
+      expect(last.y).toBeGreaterThan(first.y);
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth
+      )
+    ).toBe(true);
+    await page.screenshot({
+      path: testInfo.outputPath(`${view}-tag-badges.png`),
+    });
+    await tags.getByRole("button", { name: "#product", exact: true }).click();
+    await expect(page.getByLabel("Search your TabVault library")).toHaveValue(
+      "#product"
+    );
+  });
+}
