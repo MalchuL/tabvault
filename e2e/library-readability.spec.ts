@@ -1,6 +1,40 @@
 import { expect, test } from "@playwright/test";
 import { openSchemaV5Library } from "./schema-v5-fixture";
 
+test("manual collections sit between Deduplicate and Tags and open their saved tabs", async ({
+  page,
+}) => {
+  await openSchemaV5Library(page);
+  const nav = page.getByRole("navigation", { name: "Workspace" });
+  const collection = nav.getByRole("link", { name: "Research", exact: true });
+  const deduplicate = nav.getByRole("button", { name: "Deduplicate" });
+  const tags = nav.getByRole("button", { name: /^Tags/ });
+  await expect(deduplicate.or(collection).or(tags)).toHaveText([
+    "Deduplicate",
+    "Research",
+    /^Tags/,
+  ]);
+  await expect(nav.getByRole("link")).toHaveCount(1);
+
+  await deduplicate.click();
+  await collection.click();
+  await expect(page).toHaveURL(/\/collections\/research$/);
+  await expect(collection).toHaveAttribute("aria-current", "page");
+  await expect(page.getByLabel("Filter search by collection")).toHaveValue(
+    "research"
+  );
+  await expect(page.getByTestId("tab-row-t-research")).toBeVisible();
+  await expect(page.locator('[data-testid^="tab-row-"]')).toHaveCount(1);
+  await page.reload();
+  const filter = page.getByLabel("Filter search by collection");
+  await expect(filter).toHaveValue("research");
+  await filter.selectOption("unassigned");
+  await expect(collection).not.toHaveAttribute("aria-current", "page");
+  await expect(page.locator('[data-testid^="tab-row-"]')).toHaveCount(2);
+  await nav.getByRole("button", { name: /^All Tabs/ }).click();
+  await expect(page.locator('[data-testid^="tab-row-"]')).toHaveCount(5);
+});
+
 for (const view of ["Standard", "Compact"]) {
   test(`${view} keeps mobile titles readable and actions usable`, async ({
     page,

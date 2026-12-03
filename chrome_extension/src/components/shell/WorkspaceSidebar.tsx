@@ -12,6 +12,7 @@ import {
   ArrowDownToLine,
   Menu,
   Eye,
+  Folder,
   LayoutDashboard,
   LayoutList,
   Plus,
@@ -22,10 +23,10 @@ import {
   Tag,
   X,
 } from "lucide-react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import { useLibrary } from "@/domain/library/library-context";
-import { libraryStats } from "@/domain/library/selectors";
+import { libraryStats, sortGroups } from "@/domain/library/selectors";
 
 import { checkLocalServer } from "@/domain/server/search";
 import { isExtensionContext } from "@/extension/bridge";
@@ -97,11 +98,18 @@ export function WorkspaceSidebar({ children }: { children: ReactNode }) {
   );
 
   const stats = bridge?.counts ?? libraryStats(vault);
+  const manualCollections = useMemo(
+    () =>
+      sortGroups(
+        vault.library.vaultGroups.filter(
+          group => group.details.category === "manual"
+        )
+      ),
+    [vault.library.vaultGroups]
+  );
   const isRefreshing = bridge?.connection.isRefreshing ?? isRefreshingFallback;
   const isAllTabsPage =
-    location === "/" ||
-    location === "/all-tabs" ||
-    location.startsWith("/collections");
+    location === "/" || location === "/all-tabs" || location === "/collections";
   const closeAndGo = useCallback(
     (href: string) => {
       // Reset even when the user selects the route that is already open.
@@ -324,6 +332,47 @@ export function WorkspaceSidebar({ children }: { children: ReactNode }) {
                 <Sparkles className="h-3.5 w-3.5" /> Deduplicate
               </Button>
             </div>
+            {manualCollections.length > 0 && (
+              <section
+                className="mt-4"
+                aria-labelledby="workspace-manual-collections"
+              >
+                <h2
+                  id="workspace-manual-collections"
+                  className="px-3 pb-1 text-xs font-semibold text-[#666c65]"
+                >
+                  Manual collections
+                </h2>
+                {manualCollections.map(group => {
+                  const href = `/collections/${encodeURIComponent(group.id)}`;
+                  const active = location === decodeURI(href);
+                  return (
+                    <Button
+                      key={group.id}
+                      asChild
+                      variant="ghost"
+                      className={libraryClass(active)}
+                    >
+                      <Link
+                        href={href}
+                        aria-current={active ? "page" : undefined}
+                        title={group.details.name}
+                        onClick={() => {
+                          bridge?.actions.onResetSearch();
+                          setOpen(false);
+                        }}
+                      >
+                        <Folder
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{group.details.name}</span>
+                      </Link>
+                    </Button>
+                  );
+                })}
+              </section>
+            )}
             <div className="mt-4">
               <Button
                 variant="ghost"
