@@ -162,6 +162,28 @@ for (const destination of ["collection-drop-research", "tab-group-empty"]) {
   });
 }
 
+test("moving a tab into a session keeps its category", async ({ page }) => {
+  await openSchemaV5Library(page);
+  await startDrag(page, page.getByTestId("tab-drag-handle-t-1001"));
+  const row = page.getByTestId("tab-row-t-duplicate");
+  const session = page.getByTestId("tab-group-session");
+  await expect(async () => {
+    await hoverTarget(page, row, 0.75);
+    await expect(session).toHaveAttribute("data-drop-active", "true", {
+      timeout: 300,
+    });
+  }).toPass({ timeout: 5000 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await savedLibrary(page)).tabOrders.session)
+    .toContain("t-1001");
+  await expect(
+    session.getByRole("button", {
+      name: "Change Session Aug 23 13:00 to Manual",
+    })
+  ).toBeVisible();
+});
+
 test("Escape restores membership and ordering after crossing collections", async ({
   page,
 }) => {
