@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type {
+  DragDropManager,
   DragEndEvent,
   DragOverEvent,
   DragMoveEvent,
@@ -49,8 +50,17 @@ export function useLibraryDrag({
   };
   const pointerList = (event: DragOverEvent | DragMoveEvent | DragEndEvent) =>
     list && !(event.operation.activatorEvent instanceof KeyboardEvent);
-  const previewPlacement = (event: DragOverEvent | DragMoveEvent) => {
-    const { source, target } = event.operation;
+  /**
+   * Resolve a tab insertion using the pointer and the current projected order.
+   * @param {DragOverEvent | DragMoveEvent | DragEndEvent} event - Current drag operation and coordinates.
+   * @param {DragEndEvent["operation"]["target"]} target - Registered row or collection under the pointer.
+   * @returns {Placement | undefined} New insertion anchor, or undefined to retain the previous projection.
+   */
+  const resolvePlacement = (
+    event: DragOverEvent | DragMoveEvent | DragEndEvent,
+    target: DragEndEvent["operation"]["target"]
+  ): Placement | undefined => {
+    const { source } = event.operation;
     if (!isSortable(source) || !target || source.id === target.id) return;
     const moving = preview.library.tabs.find(t => t.id === source.id);
     const targetTab = preview.library.tabs.find(t => t.id === target.id);
@@ -91,7 +101,15 @@ export function useLibraryDrag({
         ? ordered[ordered.findIndex(t => t.id === targetTab.id) + 1]?.id
         : targetTab.id
       : undefined;
-    const next = { id: moving.id, groupId, beforeId };
+    return { id: moving.id, groupId, beforeId };
+  };
+  /**
+   * Update the preview only when the insertion anchor changes.
+   * @param {DragOverEvent | DragMoveEvent} event - Pointer motion or a new collision target.
+   */
+  const previewPlacement = (event: DragOverEvent | DragMoveEvent) => {
+    const next = resolvePlacement(event, event.operation.target);
+    if (!next) return;
     const previous = destination.current;
     if (
       previous?.id === next.id &&
@@ -119,10 +137,25 @@ export function useLibraryDrag({
     // alone cannot distinguish insertion before versus after that row.
     if (pointerList(event)) previewPlacement(event);
   };
-  const handleLibraryDragEnd = async (event: DragEndEvent) => {
-    const { source, target } = event.operation;
+  /**
+   * Commit the final insertion once and clear the projection even on write failure.
+   * @param {DragEndEvent} event - Release or cancellation of the current drag.
+   * @param {DragDropManager} manager - Owns the current collisions and their registered targets.
+   * @returns {Promise<void>} Resolves after cleanup and any local commit.
+   * @throws {Error} The library mutation cannot be persisted.
+   */
+  const handleLibraryDragEnd = async (
+    event: DragEndEvent,
+    manager: DragDropManager
+  ) => {
+    const { source } = event.operation;
     const projected = preview;
-    const crossed = destination.current;
+    // A group preview can still be rendering when the pointer reaches a row.
+    // The collision list updates before dnd-kit publishes the next dragover.
+    const [hit] = manager.collisionObserver.collisions;
+    const target = pointerList(event)
+      ? hit && manager.registry.droppables.get(hit.id)
+      : event.operation.target;
     const reset = () => {
       setOrigin(null);
       destination.current = null;
@@ -137,11 +170,16 @@ export function useLibraryDrag({
       reset();
       return;
     }
+    const crossed = destination.current;
     if (pointerList(event)) {
+      const drop =
+        target.id === event.operation.target?.id
+          ? crossed
+          : (resolvePlacement(event, target) ?? crossed);
       try {
-        if (crossed)
+        if (drop)
           await mutate(current =>
-            moveTab(current, crossed.id, crossed.groupId, crossed.beforeId)
+            moveTab(current, drop.id, drop.groupId, drop.beforeId)
           );
       } finally {
         // Keep the preview in place until durable state can replace it.
