@@ -4,6 +4,7 @@ import { DragDropProvider, DragOverlay } from "@dnd-kit/react";
 import { PointerSensor, PointerActivationConstraints } from "@dnd-kit/dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { isShortcutMatch } from "@/domain/library/shortcuts";
 import { useLibrary } from "@/domain/library/library-context";
 import {
   captureTabs,
@@ -46,11 +47,9 @@ import {
   useRegisterLibrarySidebar,
 } from "@/components/shell/workspace-sidebar-context";
 import {
-  addExtensionMessageListener,
   getActiveChromeTab,
   isExtensionContext,
   openTabUrls,
-  type ChromeTabSnapshot,
 } from "@/extension/bridge";
 import {
   readStorageMode,
@@ -130,8 +129,8 @@ export function LibraryWorkspace() {
       setRefreshing(false);
     }
   };
-  const capture = async (source?: ChromeTabSnapshot) => {
-    const tab = source ?? (await getActiveChromeTab());
+  const capture = async () => {
+    const tab = await getActiveChromeTab();
     if (!tab?.url || !/^https?:\/\//i.test(tab.url)) {
       toast.error("Open an HTTP(S) page to capture");
       return;
@@ -165,18 +164,6 @@ export function LibraryWorkspace() {
     }
     return () => window.clearInterval(timer);
   }, []);
-  useEffect(() =>
-    addExtensionMessageListener(message => {
-      if (
-        typeof message !== "object" ||
-        message === null ||
-        !("type" in message && "tab" in message)
-      )
-        return;
-      if (message.type === "TABVAULT_CAPTURE_ACTIVE")
-        run(capture((message as { tab: ChromeTabSnapshot }).tab));
-    })
-  );
   const patch = async (tab: VaultTab, changes: TabPatch, label: string) => {
     await mutate(v => updateTab(v, tab.id, changes));
     setUndo({ label, tabs: [tab] });
@@ -377,17 +364,19 @@ export function LibraryWorkspace() {
     }
   };
   const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "ArrowDown") {
+    if (isShortcutMatch(event.nativeEvent, "ArrowDown")) {
       event.preventDefault();
-      setActiveIndex(i => Math.min(i + 1, visible.length - 1));
+      setActiveIndex(i => Math.min(i + 1, Math.max(0, visible.length - 1)));
     }
-    if (event.key === "ArrowUp") {
+    if (isShortcutMatch(event.nativeEvent, "ArrowUp")) {
       event.preventDefault();
       setActiveIndex(i => Math.max(0, i - 1));
     }
-    if (event.key === "Enter" && visible[activeIndex])
+    if (isShortcutMatch(event.nativeEvent, "Enter") && visible[activeIndex]) {
+      event.preventDefault();
       run(open(visible[activeIndex]));
-    if (event.key === "Escape") {
+    }
+    if (isShortcutMatch(event.nativeEvent, "Escape")) {
       setQuery("");
       setActiveIndex(0);
     }

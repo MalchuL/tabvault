@@ -1,5 +1,11 @@
 import { Button } from "@/components/ui/button";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Archive,
   ArrowDownToLine,
@@ -57,6 +63,37 @@ function libraryClass(active: boolean) {
   return `flex w-full items-center justify-start gap-2.5 rounded-lg border-l-2 border-transparent px-3 py-2 text-left text-[#666c65] hover:bg-[#efede6] hover:text-[#18261f] ${
     active ? "bg-[#eeece4] text-[#18261f]" : ""
   }`;
+}
+
+/**
+ * Show the current Chrome binding and refresh it when focus returns from shortcut settings.
+ * @returns {React.ReactElement | null} The assigned shortcut, or nothing if unassigned.
+ */
+function CaptureShortcutHint() {
+  const [shortcut, setShortcut] = useState(
+    /Mac/.test(navigator.platform) ? "⌘⇧S" : "Ctrl+Shift+S"
+  );
+  useEffect(() => {
+    const readShortcut = () => {
+      void chrome.commands
+        ?.getAll()
+        .then(commands => {
+          setShortcut(
+            commands.find(command => command.name === "save-current-tab")
+              ?.shortcut ?? ""
+          );
+        })
+        .catch(() => undefined);
+    };
+    readShortcut();
+    window.addEventListener("focus", readShortcut);
+    return () => window.removeEventListener("focus", readShortcut);
+  }, []);
+  return shortcut ? (
+    <span className="rounded border border-white/25 px-1.5 py-0.5 font-mono text-[9px]">
+      {shortcut}
+    </span>
+  ) : null;
 }
 
 /**
@@ -230,9 +267,7 @@ export function WorkspaceSidebar({ children }: { children: ReactNode }) {
                 <span className="flex items-center gap-2.5 text-[13px] font-bold">
                   <Plus className="h-4 w-4" /> Save active tab
                 </span>
-                <span className="rounded border border-white/25 px-1.5 py-0.5 font-mono text-[9px]">
-                  ⌘ S
-                </span>
+                <CaptureShortcutHint />
               </Button>
             </div>
           )}

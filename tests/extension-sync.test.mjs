@@ -3,6 +3,7 @@ import test from "node:test";
 
 function chromeHarness({ failVaultWrite = false } = {}) {
   const storage = { "tabvault-storage-mode": "backend" };
+  const session = {};
   const fetches = [];
   const closed = [];
   let messageListener;
@@ -43,6 +44,11 @@ function chromeHarness({ failVaultWrite = false } = {}) {
       sendMessage: async () => undefined,
     },
     storage: {
+      session: {
+        get: async key => ({ [key]: globalThis.structuredClone(session[key]) }),
+        set: async values =>
+          Object.assign(session, globalThis.structuredClone(values)),
+      },
       local: {
         get: async keys => {
           if (Array.isArray(keys))
@@ -64,6 +70,7 @@ function chromeHarness({ failVaultWrite = false } = {}) {
       query: async () => [],
       remove: async id => closed.push(id),
     },
+    windows: { get: async id => ({ id }) },
     sidePanel: { open: async () => undefined },
   };
   globalThis.fetch = async (url, options = {}) => {
@@ -94,12 +101,13 @@ function chromeHarness({ failVaultWrite = false } = {}) {
 }
 
 async function capture(listener, tabs) {
+  globalThis.chrome.tabs.get = async id => tabs.find(tab => tab.id === id);
+  return send(listener, { type: "TABVAULT_FAST_SAVE_AND_CLOSE", tabs });
+}
+
+async function send(listener, message) {
   return new Promise(resolve => {
-    const keepChannelOpen = listener(
-      { type: "TABVAULT_FAST_SAVE_AND_CLOSE", tabs },
-      {},
-      resolve
-    );
+    const keepChannelOpen = listener(message, {}, resolve);
     assert.equal(keepChannelOpen, true);
   });
 }
@@ -134,6 +142,214 @@ test("background open requests create a collection group using successful tab ID
   assert.equal(result.openedCount, 1);
   assert.equal(result.requestedCount, 2);
   assert.deepEqual(calls, [{ tabIds: [12] }, { id: 8, options: group }]);
+});
+
+test("split capture commits once, records recent collections and leaves tabs open", async () => {
+  const h = chromeHarness();
+  h.storage["tabvault-storage-mode"] = "local";
+  await import("../dist/public/background.js?split-capture");
+  const tabs = [
+    { id: 1, url: "https://example.com/one" },
+    { id: 2, url: "https://example.com/two" },
+    { id: 3, url: "chrome://settings" },
+    { id: 1, url: "https://example.com/one" },
+  ];
+  const message = {
+    type: "TABVAULT_SAVE_TABS",
+    tabs,
+    closeAfterSave: false,
+    destination: {
+      kind: "split",
+      groups: [
+        { name: "One", tabIds: [1], color: "red" },
+        { name: "Two", tabIds: [2, 3] },
+      ],
+    },
+  };
+  const result = await send(h.listener(), message);
+  assert.deepEqual(result, {
+    success: true,
+    savedCount: 2,
+    skippedCount: 2,
+    closedCount: 0,
+  });
+  assert.deepEqual(h.closed, []);
+  assert.equal(h.vaultWrites(), 1);
+  const { library, sync } = h.storage["tabvault-v3"];
+  assert.deepEqual(
+    library.vaultGroups.map(group => group.details.name),
+    ["One", "Two"]
+  );
+  const [first, second] = library.vaultGroups.map(group => group.id);
+  assert.deepEqual(h.storage["tabvault.recentCollections"], [first, second]);
+  assert.equal(Object.keys(sync.pending).length, 4);
+  const added = await send(h.listener(), {
+    ...message,
+    tabs: tabs.slice(0, 1),
+    destination: { kind: "existing", groupId: second },
+  });
+  assert.equal(added.savedCount, 1);
+  assert.deepEqual(h.storage["tabvault.recentCollections"], [second, first]);
+});
+
+test("split write failure never closes selected browser tabs", async () => {
+  const h = chromeHarness({ failVaultWrite: true });
+  await import("../dist/public/background.js?split-failure");
+  const result = await send(h.listener(), {
+    type: "TABVAULT_SAVE_TABS",
+    tabs: [{ id: 1, url: "https://example.com" }],
+    destination: { kind: "split", groups: [{ name: "Test", tabIds: [1] }] },
+    closeAfterSave: true,
+  });
+  assert.equal(result.success, false);
+  assert.match(result.error, /simulated local write failure/);
+  assert.deepEqual(h.closed, []);
+  assert.equal(h.storage["tabvault-v3"], undefined);
+  assert.equal(h.storage["tabvault.recentCollections"], undefined);
+});
+
+test("undo storage quota failure saves the library and leaves every source open", async () => {
+  const h = chromeHarness();
+  h.storage["tabvault-storage-mode"] = "local";
+  const tabs = [{ id: 1, url: "https://example.com/keep-open" }];
+  globalThis.chrome.tabs.get = async () => tabs[0];
+  globalThis.chrome.storage.session.set = async () => {
+    throw new Error("QUOTA_BYTES quota exceeded");
+  };
+  await import("../dist/public/background.js?undo-quota");
+  const result = await send(h.listener(), {
+    type: "TABVAULT_SAVE_TABS",
+    tabs,
+    destination: { kind: "existing", groupId: null },
+    closeAfterSave: true,
+  });
+  assert.deepEqual(h.closed, []);
+  assert.equal(result.success, true);
+  assert.equal(result.savedCount, 1);
+  assert.equal(result.closedCount, 0);
+  assert.match(result.warning, /left open.*undo/i);
+  assert.equal(result.undoToken, undefined);
+  assert.equal(
+    h.storage["tabvault-v3"].library.tabs[0].content.url,
+    tabs[0].url
+  );
+});
+
+test("undo recovers confirmed removals when finalizing the reservation fails", async () => {
+  const h = chromeHarness();
+  h.storage["tabvault-storage-mode"] = "local";
+  const tabs = [1, 2].map(id => ({
+    id,
+    url: `https://example.com/${id}`,
+    windowId: 7,
+    index: id - 1,
+  }));
+  globalThis.chrome.tabs.get = async id => tabs.find(tab => tab.id === id);
+  const set = globalThis.chrome.storage.session.set;
+  let writes = 0;
+  globalThis.chrome.storage.session.set = async values => {
+    if (++writes > 1) throw new Error("Cannot finalize undo");
+    await set(values);
+  };
+  await import("../dist/public/background.js?undo-finalization");
+  const latest = () => send(h.listener(), { type: "TABVAULT_GET_CLOSE_UNDO" });
+  const duringRemoval = [];
+  globalThis.chrome.tabs.remove = async id => {
+    duringRemoval.push(await latest());
+    if (id === 2) throw new Error("Cannot close");
+    h.closed.push(id);
+  };
+  const result = await send(h.listener(), {
+    type: "TABVAULT_SAVE_TABS",
+    tabs,
+    destination: { kind: "existing", groupId: null },
+    closeAfterSave: true,
+  });
+  assert.deepEqual(duringRemoval, [null, null]);
+  assert.deepEqual(h.closed, [1]);
+  assert.equal(result.closedCount, 1);
+  assert.ok(result.undoToken);
+  assert.equal((await latest()).undoToken, result.undoToken);
+  const created = [];
+  globalThis.chrome.tabs.create = async options => {
+    created.push(options.url);
+    return {};
+  };
+  assert.deepEqual(
+    await send(h.listener(), {
+      type: "TABVAULT_UNDO_CLOSE",
+      undoToken: result.undoToken,
+    }),
+    { success: true, restoredCount: 1 }
+  );
+  assert.deepEqual(created, [tabs[0].url]);
+  assert.equal(await latest(), null);
+});
+
+test("undo restores only successful matching closes, ordered and pinned, across worker reload", async context => {
+  const h = chromeHarness();
+  h.storage["tabvault-storage-mode"] = "local";
+  const clock = context.mock.method(Date, "now", () => 10_000);
+  const tabs = [4, 3, 2, 1, 5].map(id => ({
+    id,
+    url: `https://example.com/${id}`,
+    windowId: 7,
+    index: id - 1,
+    pinned: id === 1,
+  }));
+  let navigatedTabReads = 0;
+  globalThis.chrome.tabs.get = async id => {
+    const tab = tabs.find(tab => tab.id === id);
+    if (id === 2) return { ...tab, pendingUrl: "https://example.org" };
+    if (id === 5 && ++navigatedTabReads > 1)
+      return { ...tab, url: "https://example.org" };
+    return tab;
+  };
+  globalThis.chrome.tabs.remove = async id => {
+    assert.equal(h.vaultWrites(), 1);
+    if (id === 3) throw new Error("Cannot close");
+    h.closed.push(id);
+  };
+  await import("../dist/public/background.js?guarded-close");
+  const request = {
+    type: "TABVAULT_SAVE_TABS",
+    tabs,
+    destination: { kind: "existing", groupId: null },
+    closeAfterSave: true,
+  };
+  const result = await send(h.listener(), request);
+  assert.equal(result.savedCount, 5);
+  assert.deepEqual(h.closed, [4, 1]);
+  assert.equal(result.closedCount, 2);
+  assert.ok(result.undoToken);
+  const created = [];
+  globalThis.chrome.tabs.create = async options => {
+    created.push(options);
+    return {};
+  };
+  await import("../dist/public/background.js?restarted-undo");
+  const undo = { type: "TABVAULT_UNDO_CLOSE", undoToken: result.undoToken };
+  assert.deepEqual(await send(h.listener(), undo), {
+    success: true,
+    restoredCount: 2,
+  });
+  assert.deepEqual(created, [
+    { windowId: 7, index: 0, url: tabs[3].url, pinned: true, active: false },
+    { windowId: 7, index: 3, url: tabs[0].url, pinned: false, active: false },
+  ]);
+  assert.equal((await send(h.listener(), undo)).success, false);
+  globalThis.chrome.tabs.remove = async () => undefined;
+  const later = await send(h.listener(), {
+    ...request,
+    tabs: tabs.slice(0, 1),
+  });
+  assert.ok(later.undoToken);
+  clock.mock.mockImplementation(() => 20_000);
+  assert.equal(
+    (await send(h.listener(), { ...undo, undoToken: later.undoToken })).success,
+    false
+  );
+  assert.equal(created.length, 2);
 });
 
 test("capture commits one session and distinct URL occurrences before closing, then syncs once", async () => {

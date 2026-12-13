@@ -2,6 +2,7 @@
 import { domainFromUrl, toServerDocument, fromServerDocument } from "./codec";
 import { patchTab } from "./patch";
 import { ensureClientProperty } from "./properties";
+import { isCollectionColor } from "./collectionColor";
 import { createSessionGroup } from "./session";
 import type {
   PersistedVault,
@@ -262,15 +263,44 @@ export function setViewed(
       })
     : vault;
 }
-/** Capture one session without URL deduplication. @param {PersistedVault} vault - Existing library. @param {{url:string;title?:string}[]} sources - Capturable browser pages. @returns {PersistedVault} Session and occurrences to persist before closing tabs. */
-export function captureTabs(
+type CaptureSource = { url: string; title?: string; id?: number };
+type CollectionDetails = { name: string; color?: string };
+type SplitCollection = CollectionDetails & { tabIds: number[] };
+
+export type CaptureDestination =
+  | { kind: "session"; name?: string }
+  | ({ kind: "new" } & CollectionDetails)
+  | { kind: "existing"; groupId: string | null }
+  | { kind: "split"; groups: SplitCollection[] };
+
+/**
+ * Append new occurrences after the last active tab in the selected collection.
+ * Repeated URLs remain distinct and archived tabs do not affect active order.
+ * @param {PersistedVault} vault - Current library.
+ * @param {CaptureSource[]} sources - Capturable pages in selection order.
+ * @param {string | null} groupId - Target collection, or null for Unassigned.
+ * @returns {PersistedVault} Library with new occurrences appended.
+ * @throws {Error} Target collection is missing.
+ */
+export function addTabsToGroup(
   vault: PersistedVault,
-  sources: Array<{ url: string; title?: string }>
+  sources: CaptureSource[],
+  groupId: string | null
 ): PersistedVault {
-  if (!sources.length) return vault;
-  const group = createSessionGroup();
-  const now = group.timestamps.createdAt;
-  const tabs: VaultTab[] = sources.map((source, position) => ({
+  if (
+    groupId !== null &&
+    !vault.library.vaultGroups.some(group => group.id === groupId)
+  )
+    throw new Error("Unknown destination");
+  const now = new Date().toISOString();
+  const start = vault.library.tabs.reduce(
+    (next, tab) =>
+      !tab.lifecycle.archived && tab.placement.groupId === groupId
+        ? Math.max(next, tab.placement.position + 1)
+        : next,
+    0
+  );
+  const tabs: VaultTab[] = sources.map((source, offset) => ({
     id: crypto.randomUUID(),
     content: {
       url: source.url,
@@ -280,24 +310,116 @@ export function captureTabs(
       icon: "T",
     },
     annotations: { customProperties: {}, tags: [] },
-    placement: { groupId: group.id, position },
+    placement: { groupId, position: start + offset },
     timestamps: { createdAt: now, updatedAt: now },
     lifecycle: { archived: false, archivedAt: null, hiddenUntil: null },
   }));
   return {
     ...vault,
+    library: { ...vault.library, tabs: [...tabs, ...vault.library.tabs] },
+  };
+}
+
+/**
+ * Resolve a split into disjoint batches in collection order.
+ * Tab ids for unsupported pages may occur in the plan but produce no records.
+ * @param {CaptureSource[]} sources - Capturable pages in selection order.
+ * @param {SplitCollection[]} groups - Collection definitions and tab membership.
+ * @returns {{details: CollectionDetails; sources: CaptureSource[]}[]} Nonempty batches.
+ * @throws {Error} The plan assigns a tab twice or omits a capturable page.
+ */
+function splitCapture(sources: CaptureSource[], groups: SplitCollection[]) {
+  const claimed = new Set<number>();
+  const batches = groups.map(details => {
+    const ids = new Set<number>();
+    for (const id of details.tabIds) {
+      if (!Number.isInteger(id) || id < 0 || claimed.has(id))
+        throw new Error("Invalid split tab assignment");
+      ids.add(id);
+      claimed.add(id);
+    }
+    return {
+      details,
+      sources: sources.filter(
+        source => source.id !== undefined && ids.has(source.id)
+      ),
+    };
+  });
+  if (
+    sources.some(source => source.id === undefined || !claimed.has(source.id))
+  )
+    throw new Error("Split must include every capturable tab");
+  return batches.filter(batch => batch.sources.length);
+}
+
+/**
+ * Build a complete capture before the caller writes it as a single transaction.
+ * Omitting the destination retains the original session behavior.
+ * @param {PersistedVault} vault - Current library.
+ * @param {CaptureSource[]} sources - Capturable pages in selection order.
+ * @param {CaptureDestination} destination - Collection or split plan.
+ * @returns {PersistedVault} All created collections and occurrences.
+ * @throws {Error} Destination, collection metadata, or split membership is invalid.
+ */
+export function captureTabs(
+  vault: PersistedVault,
+  sources: CaptureSource[],
+  destination: CaptureDestination = { kind: "session" }
+): PersistedVault {
+  if (!sources.length) return vault;
+  if (destination.kind === "existing")
+    return addTabsToGroup(vault, sources, destination.groupId);
+  let batches: { details?: CollectionDetails; sources: CaptureSource[] }[];
+  switch (destination.kind) {
+    case "session":
+      batches = [{ sources }];
+      break;
+    case "new":
+      batches = [{ details: destination, sources }];
+      break;
+    case "split":
+      batches = splitCapture(sources, destination.groups);
+      break;
+    default:
+      throw new Error("Invalid capture destination");
+  }
+  const groups = batches.map(({ details }, position) => {
+    const group = createSessionGroup();
+    if (destination.kind === "session")
+      group.details.name = destination.name?.trim() || group.details.name;
+    if (details) {
+      const name = details.name.trim();
+      if (!name) throw new Error("Enter a collection name");
+      if (!isCollectionColor(details.color))
+        throw new Error("Color is incorrect");
+      group.details = {
+        name,
+        description: "",
+        category: "manual",
+        ...(details.color === undefined ? {} : { accent: details.color }),
+      };
+    }
+    group.placement.position = position;
+    return group;
+  });
+  const next = {
+    ...vault,
     library: {
       ...vault.library,
       vaultGroups: [
-        group,
-        ...vault.library.vaultGroups.map(g => ({
-          ...g,
-          placement: { position: g.placement.position + 1 },
+        ...groups,
+        ...vault.library.vaultGroups.map(group => ({
+          ...group,
+          placement: { position: group.placement.position + groups.length },
         })),
       ],
-      tabs: [...tabs, ...vault.library.tabs],
     },
   };
+  return batches.reduce(
+    (result, batch, index) =>
+      addTabsToGroup(result, batch.sources, groups[index].id),
+    next
+  );
 }
 /** Move and order one tab while preserving hidden/unrendered neighbors. @param {PersistedVault} vault - Library. @param {string} id - Moving tab. @param {string | null} groupId - Destination. @param {string | undefined} beforeId - Destination anchor, absent to append. @returns {PersistedVault} Atomic placement update. */
 export function moveTab(

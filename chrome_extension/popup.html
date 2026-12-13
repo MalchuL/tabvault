@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en" class="tabvault-popup">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TabVault</title>
+  </head>
+  <body>
+    <div class="popup-shell">
+      <header class="popup-toolbar">
+        <fieldset
+          id="save-controls"
+          aria-label="Fast save from the current window"
+          disabled
+        >
+          <div class="popup-heading">
+            <img src="/icon-32.png" width="22" height="22" alt="" />
+            <h1>Save tabs</h1>
+            <span id="tab-count">Loading tabs…</span>
+            <nav class="popup-launchers" aria-label="TabVault tools">
+              <button
+                id="open-workspace"
+                type="button"
+                title="Open the saved library in the side panel"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <path d="M15 4v16" />
+                </svg>
+                <span>Side panel</span>
+              </button>
+              <button
+                id="open-workspace-page"
+                type="button"
+                title="Open the saved library in a new tab"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M14 4h6v6m0-6-10 10M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"
+                  />
+                </svg>
+                <span>Library</span>
+              </button>
+              <button
+                id="enable-page-menu"
+                type="button"
+                aria-label="Enable page context menu"
+                title="Enable “Save to TabVault” in Chrome’s right-click menu"
+                hidden
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 5h16M3 10h8m-8 5h4m7-5 7 6-4 1-2 4z" />
+                </svg>
+              </button>
+            </nav>
+          </div>
+          <div class="popup-options">
+            <label for="destination">Save to</label>
+            <select id="destination">
+              <option value="session">New session</option>
+              <option value="picker">New collection or search…</option>
+              <option value="unassigned">Unassigned</option>
+            </select>
+            <button
+              id="add-current"
+              type="button"
+              aria-label="Add current tab without closing"
+              title="Add only the active tab to an existing collection and keep it open"
+              disabled
+            >
+              <span aria-hidden="true">+</span> Add current
+            </button>
+            <label
+              class="close-option"
+              title="Close the source tabs after they have been saved"
+            >
+              <input id="close-after-save" type="checkbox" checked />
+              Close tabs after saving
+            </label>
+          </div>
+          <div
+            class="popup-directions"
+            role="group"
+            aria-label="Save tabs from this window"
+            aria-describedby="capture-effect"
+          >
+            <button
+              type="button"
+              data-selection="left"
+              aria-label="Save left tabs"
+              aria-describedby="left-count"
+              title="Save the tabs before the active tab in this window"
+            >
+              <svg
+                class="direction-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="M20 12H4m7-7-7 7 7 7" />
+              </svg>
+              <span
+                id="left-count"
+                class="direction-count"
+                data-selection-count="left"
+                >0</span
+              >
+            </button>
+            <button
+              type="button"
+              data-selection="all"
+              aria-label="Save all tabs in this window"
+              aria-describedby="all-count"
+              title="Save all tabs in this window, including the active tab"
+            >
+              <svg
+                class="direction-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="M3 12h18M8 7l-5 5 5 5m8-10 5 5-5 5" />
+              </svg>
+              <span
+                id="all-count"
+                class="direction-count"
+                data-selection-count="all"
+                >0</span
+              >
+            </button>
+            <button
+              type="button"
+              data-selection="right"
+              aria-label="Save right tabs"
+              aria-describedby="right-count"
+              title="Save the tabs after the active tab in this window"
+            >
+              <svg
+                class="direction-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="M4 12h16m-7-7 7 7-7 7" />
+              </svg>
+              <span
+                id="right-count"
+                class="direction-count"
+                data-selection-count="right"
+                >0</span
+              >
+            </button>
+            <button
+              id="use-chrome-selection"
+              type="button"
+              data-selection="chrome"
+              aria-label="Save selected tabs in Chrome"
+              aria-describedby="chrome-count"
+              title="Save the tabs highlighted in Chrome’s tab strip, or the active tab if none are highlighted"
+            >
+              <svg
+                class="direction-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="15" height="15" rx="3" />
+                <path d="m7 10 2.5 2.5L14 8m7 0v11a2 2 0 0 1-2 2H8" />
+              </svg>
+              <span
+                id="chrome-count"
+                class="direction-count"
+                data-selection-count="chrome"
+                >0</span
+              >
+            </button>
+          </div>
+          <span id="capture-effect" class="sr-only"></span>
+        </fieldset>
+        <div class="popup-status">
+          <p id="result" aria-live="polite"></p>
+          <button id="undo-close" type="button" hidden>
+            Restore closed tabs
+          </button>
+        </div>
+      </header>
+      <div id="popup-content"></div>
+    </div>
+    <script type="module" src="/src/extension/popup-entry.tsx"></script>
+  </body>
+</html>
