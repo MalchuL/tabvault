@@ -481,7 +481,9 @@ export function LibraryWorkspace() {
       onDragStart={drag.handleLibraryDragStart}
       onDragOver={drag.handleLibraryDragOver}
       onDragMove={drag.handleLibraryDragMove}
-      onDragEnd={event => run(drag.handleLibraryDragEnd(event))}
+      onDragEnd={(event, manager) =>
+        run(drag.handleLibraryDragEnd(event, manager))
+      }
     >
       <main className="min-h-screen bg-[#f6f3ec] text-[#18261f]">
         <div className="mx-auto max-w-[1540px] px-5 py-5 sm:px-7">
