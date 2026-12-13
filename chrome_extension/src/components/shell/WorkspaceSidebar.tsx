@@ -26,10 +26,11 @@ import {
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import { useLibrary } from "@/domain/library/library-context";
+import { captureTabs } from "@/domain/library/operations";
 import { libraryStats, sortGroups } from "@/domain/library/selectors";
 
 import { checkLocalServer } from "@/domain/server/search";
-import { isExtensionContext } from "@/extension/bridge";
+import { getActiveChromeTab, isExtensionContext } from "@/extension/bridge";
 import {
   readApiKey,
   readLocalServerUrl,
@@ -68,6 +69,37 @@ function libraryClass(active: boolean) {
 }
 
 /**
+ * Show the current Chrome binding and refresh it when focus returns from shortcut settings.
+ * @returns {React.ReactElement | null} The assigned shortcut, or nothing if unassigned.
+ */
+function CaptureShortcutHint() {
+  const [shortcut, setShortcut] = useState(
+    /Mac/.test(navigator.platform) ? "⌘⇧S" : "Ctrl+Shift+S"
+  );
+  useEffect(() => {
+    const readShortcut = () => {
+      void chrome.commands
+        ?.getAll()
+        .then(commands => {
+          setShortcut(
+            commands.find(command => command.name === "save-current-tab")
+              ?.shortcut ?? ""
+          );
+        })
+        .catch(() => undefined);
+    };
+    readShortcut();
+    window.addEventListener("focus", readShortcut);
+    return () => window.removeEventListener("focus", readShortcut);
+  }, []);
+  return shortcut ? (
+    <span className="rounded border border-white/25 px-1.5 py-0.5 font-mono text-[9px]">
+      {shortcut}
+    </span>
+  ) : null;
+}
+
+/**
  * Shared application rail used on every workspace route.
  *
  * @param {{ children: ReactNode }} props - Routed page content rendered beside the navigation rail.
@@ -75,7 +107,7 @@ function libraryClass(active: boolean) {
  */
 export function WorkspaceSidebar({ children }: { children: ReactNode }) {
   const [location, setLocation] = useLocation();
-  const { vault, synchronize } = useLibrary();
+  const { vault, mutate, synchronize } = useLibrary();
   const [open, setOpen] = useState(false);
   const navigationTrigger = useRef<HTMLButtonElement>(null);
   const closeNavigation = useRef<HTMLButtonElement>(null);
@@ -119,6 +151,31 @@ export function WorkspaceSidebar({ children }: { children: ReactNode }) {
     },
     [bridge, setLocation]
   );
+
+  /**
+   * Save the active page without waiting for the lazy library route to mount.
+   * The shared library provider owns persistence, failure feedback and sync.
+   * @returns {Promise<void>} Resolves after the local save or a browser error.
+   */
+  const captureActiveTab = async () => {
+    setOpen(false);
+    let tab: chrome.tabs.Tab | undefined;
+    try {
+      tab = await getActiveChromeTab();
+    } catch {
+      toast.error("Could not read the active tab");
+      return;
+    }
+    const url = tab?.url;
+    if (!url || !/^https?:\/\//i.test(url)) {
+      toast.error("Open an HTTP(S) page to capture");
+      return;
+    }
+    const saved = await mutate(current =>
+      captureTabs(current, [{ url, title: tab.title }])
+    ).catch(() => undefined);
+    if (saved) toast.success("Saved to [Unassigned]");
+  };
 
   /**
    * Open the library tag manager.
@@ -245,25 +302,13 @@ export function WorkspaceSidebar({ children }: { children: ReactNode }) {
               <Button
                 variant="ghost"
                 type="button"
-                onClick={() => {
-                  setOpen(false);
-                  if (bridge?.actions.onCaptureTab) {
-                    void bridge.actions.onCaptureTab();
-                    return;
-                  }
-                  setLocation("/");
-                  toast.message("Opened All Tabs", {
-                    description: "Save the active tab from the library.",
-                  });
-                }}
+                onClick={() => void captureActiveTab()}
                 className="flex w-full items-center justify-between rounded-lg bg-[#e95224] px-3.5 py-3 text-left text-[#fffaf2] shadow-[0_7px_16px_rgba(233,82,36,0.19)] transition hover:-translate-y-0.5 hover:bg-[#d94a1e] active:scale-[0.98]"
               >
                 <span className="flex items-center gap-2.5 text-[13px] font-bold">
                   <Plus className="h-4 w-4" /> Save active tab
                 </span>
-                <span className="rounded border border-white/25 px-1.5 py-0.5 font-mono text-[9px]">
-                  ⌘ S
-                </span>
+                <CaptureShortcutHint />
               </Button>
             </div>
           )}
