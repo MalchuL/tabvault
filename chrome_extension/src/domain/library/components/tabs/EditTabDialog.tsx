@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TagInput } from "../tags/TagInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,6 +24,7 @@ type Props = {
   tab: VaultTab;
   groups: VaultGroup[];
   propertySchema: CustomPropertySchema;
+  availableTags: string[];
   actions: {
     onChange: (tab: VaultTab) => void;
     onClose: () => void;
@@ -34,12 +36,12 @@ export function EditTabDialog({
   tab,
   groups,
   propertySchema,
+  availableTags,
   actions: { onChange, onClose, onSave },
 }: Props) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [tagsText, setTagsText] = useState(tab.annotations.tags.join(", "));
   const change = (name: string, value: unknown) =>
     onChange({
       ...tab,
@@ -88,14 +90,6 @@ export function EditTabDialog({
         ...tab,
         annotations: {
           ...tab.annotations,
-          tags: [
-            ...new Set(
-              tagsText
-                .split(",")
-                .map(t => t.trim())
-                .filter(Boolean)
-            ),
-          ],
           customProperties: values,
         },
       });
@@ -174,10 +168,12 @@ export function EditTabDialog({
           </NativeSelect>
         </Field>
         <Field label="Tags">
-          <Input
-            aria-label="Tags"
-            value={tagsText}
-            onChange={e => setTagsText(e.target.value)}
+          <TagInput
+            tags={tab.annotations.tags}
+            availableTags={availableTags}
+            onChange={tags =>
+              onChange({ ...tab, annotations: { ...tab.annotations, tags } })
+            }
           />
         </Field>
         <section

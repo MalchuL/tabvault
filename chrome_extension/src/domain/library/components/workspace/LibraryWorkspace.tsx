@@ -1,5 +1,5 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useParams } from "wouter";
 import { DragDropProvider, DragOverlay } from "@dnd-kit/react";
 import { PointerSensor, PointerActivationConstraints } from "@dnd-kit/dom";
 import { toast } from "sonner";
@@ -23,7 +23,12 @@ import {
   sortTabs,
   sortGroups,
 } from "@/domain/library/selectors";
-import type { VaultGroup, VaultTab, TabPatch } from "@/domain/library/types";
+import type {
+  PersistedVault,
+  VaultGroup,
+  VaultTab,
+  TabPatch,
+} from "@/domain/library/types";
 import {
   LibraryHeader,
   LibraryResultSummary,
@@ -66,9 +71,35 @@ import {
 import { buildQuickCleanPlan } from "@/domain/deduplication/model";
 import { executeDedupePlan } from "@/domain/deduplication/execution";
 
+/**
+ * Turn a session into a manual collection after its metadata changes in the UI.
+ * An explicit category change takes precedence over promotion.
+ * @param {VaultGroup} previous - Collection before the UI edit.
+ * @param {VaultGroup} edited - Collection with the edited metadata.
+ * @returns {VaultGroup} Edited collection with the category to display and save.
+ */
+function promoteEditedSession(
+  previous: VaultGroup,
+  edited: VaultGroup
+): VaultGroup {
+  const { details } = edited;
+  const original = previous.details;
+  if (
+    original.category === "session" &&
+    details.category === "session" &&
+    (details.name !== original.name ||
+      details.description !== original.description ||
+      details.accent !== original.accent)
+  ) {
+    return { ...edited, details: { ...details, category: "manual" } };
+  }
+  return edited;
+}
+
 /** Compose library views; domain commands own persistence and synchronization. @returns {React.ReactElement} Saved-tab workspace. */
 export function LibraryWorkspace() {
   const [location, navigate] = useLocation();
+  const { id: collectionRouteId } = useParams<{ id?: string }>();
   const { vault, mutate, dispatch, syncStatus, synchronize } = useLibrary();
   const tabView = vault.preferences.tabView;
   const archived = location === "/archive",
@@ -78,7 +109,17 @@ export function LibraryWorkspace() {
   const { tabs, vaultGroups } = drag.preview.library;
   const groups = sortGroups(vaultGroups);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
+  const [localFilter, setLocalFilter] = useState("all");
+  // Wouter decodes the pathname once before matching route parameters.
+  const filter =
+    collectionRouteId === undefined
+      ? localFilter
+      : collectionRouteId === "unassigned"
+        ? "unassigned"
+        : (groups.find(
+            group =>
+              decodeURI(encodeURIComponent(group.id)) === collectionRouteId
+          )?.id ?? "all");
   const [activeIndex, setActiveIndex] = useState(0);
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const [editingTab, setEditingTab] = useState<VaultTab | null>(null);
@@ -104,9 +145,16 @@ export function LibraryWorkspace() {
         : !t.lifecycle.archived && !isCurrentlyHidden(t, now)
   );
   const filtered = pageTabs.filter(
-    t => filter === "all" || t.placement.groupId === filter
+    t => filter === "all" || (t.placement.groupId ?? "unassigned") === filter
   );
-  const visible = searchTabs(sortTabs(filtered, vault), query, vault);
+  // Tag clicks use an exact tag filter rather than matching unrelated title text.
+  const visible = query.startsWith("#")
+    ? sortTabs(filtered, vault).filter(tab =>
+        tab.annotations.tags.some(
+          tag => tag.toLowerCase() === query.slice(1).toLowerCase()
+        )
+      )
+    : searchTabs(sortTabs(filtered, vault), query, vault);
   const visibleGroups = groups.filter(
     g =>
       (filter === "all" || g.id === filter) &&
@@ -121,6 +169,42 @@ export function LibraryWorkspace() {
     void work.catch(error =>
       toast.error(error instanceof Error ? error.message : String(error))
     );
+  /**
+   * Persist an inline metadata edit and any resulting promotion in one library mutation.
+   * @param {string} id - Collection being edited.
+   * @param {(vault: PersistedVault) => PersistedVault} update - Existing validated metadata operation.
+   */
+  const editCollection = (
+    id: string,
+    update: (vault: PersistedVault) => PersistedVault
+  ) =>
+    run(
+      mutate(current => {
+        const edited = update(current);
+        const previous = current.library.vaultGroups.find(
+          group => group.id === id
+        );
+        const next = edited.library.vaultGroups.find(group => group.id === id);
+        if (!previous || !next) return edited;
+        const promoted = promoteEditedSession(previous, next);
+        if (promoted === next) return edited;
+        return {
+          ...edited,
+          library: {
+            ...edited.library,
+            vaultGroups: edited.library.vaultGroups.map(group =>
+              group.id === id ? promoted : group
+            ),
+          },
+        };
+      })
+    );
+  /** @param {string} id - Collection ID. @param {string} name - New collection name. */
+  const renameCollection = (id: string, name: string) =>
+    editCollection(id, current => renameGroup(current, id, name));
+  /** @param {string} id - Collection ID. @param {string | undefined} color - New color, or undefined to clear it. */
+  const changeCollectionColor = (id: string, color: string | undefined) =>
+    editCollection(id, current => setCollectionColor(current, id, color));
   const refresh = async () => {
     setRefreshing(true);
     try {
@@ -149,7 +233,7 @@ export function LibraryWorkspace() {
     actions: {
       onResetSearch: () => {
         setQuery("");
-        setFilter("all");
+        setLocalFilter("all");
         setActiveIndex(0);
       },
       onOpenTags: () => setShowTags(true),
@@ -239,8 +323,7 @@ export function LibraryWorkspace() {
       toast.error("Color is incorrect", {
         action: {
           label: "Regenerate color",
-          onClick: () =>
-            run(mutate(v => setCollectionColor(v, id, regenerateGroupColor()))),
+          onClick: () => changeCollectionColor(id, regenerateGroupColor()),
         },
       });
       return;
@@ -396,6 +479,17 @@ export function LibraryWorkspace() {
     const group = groups.find(g => g.id === id);
     if (group) action(group);
   };
+  /**
+   * Apply the collection filter and keep collection routes in sync with the selection.
+   * @param {string} id - Collection ID, Unassigned, or the All collections option.
+   */
+  const selectCollection = (id: string) => {
+    if (collectionRouteId === undefined) setLocalFilter(id);
+    else if (id !== filter) {
+      if (id === "all") setLocalFilter(id);
+      navigate(id === "all" ? "/" : `/collections/${encodeURIComponent(id)}`);
+    }
+  };
   return (
     <DragDropProvider
       sensors={defaults => [
@@ -444,8 +538,9 @@ export function LibraryWorkspace() {
               search={{
                 query,
                 visibleCount: visible.length,
-                searchStatusCopy:
-                  "Search titles, URLs, tags, and custom properties.",
+                searchStatusCopy: query.startsWith("#")
+                  ? `Tabs tagged ${query}`
+                  : "Search titles, URLs, tags, and custom properties.",
               }}
               page={{
                 isAllTabsPage: !archived && !hidden,
@@ -473,7 +568,7 @@ export function LibraryWorkspace() {
                 filter={{
                   searchGroupFilter: filter,
                   groups,
-                  onGroupFilterChange: setFilter,
+                  onGroupFilterChange: selectCollection,
                 }}
               />
               {!archived && !hidden && <CollectionDropShelf groups={groups} />}
@@ -520,27 +615,26 @@ export function LibraryWorkspace() {
             {board ? (
               <CollectionBoard
                 groups={visibleGroups}
-                onRename={(id, name) =>
-                  run(mutate(v => renameGroup(v, id, name)))
-                }
+                onRename={renameCollection}
                 onCategoryToggle={id =>
                   run(mutate(v => toggleCollectionCategory(v, id)))
                 }
-                onColorChange={(id, color) =>
-                  run(mutate(v => setCollectionColor(v, id, color)))
-                }
-                tabs={sortTabs(pageTabs, vault)}
+                onColorChange={changeCollectionColor}
+                tabs={sortTabs(filtered, vault)}
                 search={{
                   query,
                   matchedTabIds: new Set(visible.map(t => t.id)),
                 }}
                 actions={{
-                  onOpen: g => run(openGroup(g.id)),
-                  onShare: g => run(shareGroup(g.id)),
+                  onOpen: {
+                    group: id => run(openGroup(id)),
+                    tab: tab => run(open(tab)),
+                  },
+                  onShare: id => run(shareGroup(id)),
                   onDelete: removeGroup,
                   onEdit: g => setEditingGroup(structuredClone(g)),
                   onBrowse: id => {
-                    setFilter(id);
+                    selectCollection(id);
                     dispatch({
                       type: "update",
                       group: "preferences",
@@ -574,15 +668,13 @@ export function LibraryWorkspace() {
                       return next;
                     }),
                   actions: {
-                    onRename: (id, name) =>
-                      run(mutate(v => renameGroup(v, id, name))),
+                    onRename: renameCollection,
                     onOpen: id => run(openGroup(id)),
                     onShare: id => run(shareGroup(id)),
                     onDelete: id => withGroup(id, removeGroup),
                     onEdit: id =>
                       withGroup(id, g => setEditingGroup(structuredClone(g))),
-                    onColorChange: (id, color) =>
-                      run(mutate(v => setCollectionColor(v, id, color))),
+                    onColorChange: changeCollectionColor,
                     onCategoryToggle: id =>
                       run(mutate(v => toggleCollectionCategory(v, id))),
                   },
@@ -603,7 +695,10 @@ export function LibraryWorkspace() {
                   onViewedChange: (id, value) =>
                     run(mutate(v => setViewed(v, id, value))),
                   onDelete: t => run(removeTab(t)),
-                  onOpenTagManager: () => setShowTags(true),
+                  onFilterTag: tag => {
+                    setQuery(`#${tag}`);
+                    setActiveIndex(0);
+                  },
                 }}
                 lifecycle={{
                   lifecycleMode: lifecycle,
@@ -636,6 +731,7 @@ export function LibraryWorkspace() {
             tab={editingTab}
             groups={groups}
             propertySchema={vault.propertySchema}
+            availableTags={vault.library.tags.map(tag => tag.name)}
             actions={{
               onChange: setEditingTab,
               onClose: () => setEditingTab(null),
@@ -653,7 +749,11 @@ export function LibraryWorkspace() {
                 ...groups.map(g => g.details.category),
               ]),
             ]}
-            onChange={setEditingGroup}
+            onChange={draft =>
+              setEditingGroup(
+                previous => previous && promoteEditedSession(previous, draft)
+              )
+            }
             onClose={() => setEditingGroup(null)}
             onSave={() => run(saveGroup())}
           />

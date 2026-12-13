@@ -138,7 +138,10 @@ test("custom values are editable inside Edit tab with defaults, validation, and 
   await page.getByLabel("priority", { exact: true }).fill("7");
   await page.getByLabel("note", { exact: true }).fill("Edited note");
   await page.getByLabel("agentReview", { exact: true }).fill("Agent summary");
-  await page.getByLabel("Tags", { exact: true }).fill("docs, custom");
+  await page.getByLabel("Tags", { exact: true }).fill("docs");
+  await page.getByLabel("Tags", { exact: true }).press("Enter");
+  await page.getByLabel("Tags", { exact: true }).fill("custom");
+  await page.getByRole("button", { name: "Add new tag “custom”" }).click();
   await page.getByRole("button", { name: "Save tab", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();

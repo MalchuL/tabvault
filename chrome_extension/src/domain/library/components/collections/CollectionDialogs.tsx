@@ -30,7 +30,7 @@ type EditCollectionDialogProps = {
 
 /**
  * Edit a collection name, description, category, and optional preset or custom color.
- * Categories change only when explicitly selected.
+ * The owner updates the draft category as metadata changes.
  * @param {EditCollectionDialogProps} props - Current collection, category choices, and edit/save/close callbacks.
  * @returns {React.ReactElement} Collection editor dialog.
  */
