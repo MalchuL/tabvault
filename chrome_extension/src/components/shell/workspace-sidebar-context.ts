@@ -23,7 +23,6 @@ type LibrarySidebarBridgeActions = {
   onResetSearch: () => void;
   onOpenTags: () => void;
   onRefreshLibrary: () => void;
-  onCaptureTab?: () => void;
 };
 export type LibrarySidebarBridge = {
   counts: LibrarySidebarBridgeCounts;
@@ -46,7 +45,6 @@ export const WorkspaceSidebarContext =
 export function useRegisterLibrarySidebar(bridge: LibrarySidebarBridge) {
   const context = useContext(WorkspaceSidebarContext);
   const bridgeRef = useRef(bridge);
-  const canCapture = Boolean(bridge.actions.onCaptureTab);
   useEffect(() => {
     bridgeRef.current = bridge;
   });
@@ -68,9 +66,6 @@ export function useRegisterLibrarySidebar(bridge: LibrarySidebarBridge) {
         onResetSearch: () => bridgeRef.current.actions.onResetSearch(),
         onOpenTags: () => bridgeRef.current.actions.onOpenTags(),
         onRefreshLibrary: () => bridgeRef.current.actions.onRefreshLibrary(),
-        onCaptureTab: canCapture
-          ? () => bridgeRef.current.actions.onCaptureTab?.()
-          : undefined,
       },
     });
   }, [
@@ -82,7 +77,6 @@ export function useRegisterLibrarySidebar(bridge: LibrarySidebarBridge) {
     bridge.connection.storageMode,
     bridge.connection.serverOnline,
     bridge.connection.isRefreshing,
-    canCapture,
   ]);
   useEffect(() => {
     if (!context) return;

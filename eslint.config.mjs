@@ -8,6 +8,7 @@ export default tseslint.config(
   {
     ignores: [
       "dist/**",
+      "third-party/Tab-Manager-Plus/**",
       "playwright-report/**",
       "test-results/**",
       "node_modules/**",
