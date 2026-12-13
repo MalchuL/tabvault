@@ -18,13 +18,15 @@ import {
 } from "@/domain/server/browserStorage";
 import { requestLibrarySync } from "@/domain/server/sync";
 import type { PersistedVault } from "./types";
-/** Subscribe React to committed library data; persistence and network work live outside rendering. @param {{initialVault:PersistedVault;children:ReactNode}} props - Hydrated library and consumers. @returns {React.ReactElement} Library context. */
+/** Subscribe React to committed library data. @param {{initialVault:PersistedVault;children:ReactNode;autoSync?:boolean}} props - Hydrated library, consumers, and whether to schedule automatic sync. @returns {React.ReactElement} Library context. */
 export function LibraryProvider({
   initialVault,
   children,
+  autoSync = true,
 }: {
   initialVault: PersistedVault;
   children: ReactNode;
+  autoSync?: boolean;
 }) {
   const [vault, setVault] = useState(initialVault);
   const [persistenceStatus, setPersistenceStatus] = useState<
@@ -94,6 +96,7 @@ export function LibraryProvider({
     };
   }, []);
   useEffect(() => {
+    if (!autoSync) return;
     void synchronize().catch(() => undefined);
     const online = () => void synchronize().catch(() => undefined);
     window.addEventListener("online", online);
@@ -119,7 +122,7 @@ export function LibraryProvider({
       window.clearInterval(timer);
       window.removeEventListener("online", online);
     };
-  }, [synchronize]);
+  }, [autoSync, synchronize]);
   const value = useMemo(
     () => ({
       vault,

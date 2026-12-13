@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
  */
 export function IconButton({
   label,
+  title = label,
   className,
   children,
   ...props
@@ -36,9 +37,7 @@ export function IconButton({
           {children}
         </Button>
       </TooltipTrigger>
-      <TooltipContent className="max-w-xs">
-        {props.title ?? label}
-      </TooltipContent>
+      <TooltipContent className="max-w-xs">{title}</TooltipContent>
     </Tooltip>
   );
 }

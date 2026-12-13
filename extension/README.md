@@ -1,22 +1,59 @@
-# TabVault Chrome Extension Foundation
+# TabVault Chrome Extension
 
-This project includes a Chrome Manifest V3 package in `chrome_extension/public/`. After building the project, the unpacked extension files are emitted into `dist/public/` alongside `manifest.json`, `background.js`, `popup.html`, `popup.js`, `popup.css`, and the TabVault icons.
+After `pnpm build`, the Chrome Manifest V3 package in `dist/public/` contains the built toolbar popup, side panel, library workspace, background worker, and TabVault icons.
 
-To install the extension locally, open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose the `dist/public/` directory. The toolbar action opens the **TabVault fast-save popup**; its button at the top, **Open TabVault workspace**, opens the TabVault side panel in the current browser window. `Command+Shift+S` on macOS or `Ctrl+Shift+S` on other platforms also opens the side panel and requests a capture of the active tab.
+To install the extension locally, open `chrome://extensions`, enable **Developer mode**, select **Load unpacked**, and choose the `dist/public/` directory. Click the toolbar icon to open the TabVault popup. Use **Side panel** to open the saved library in the current window or **Library** to open it in a browser tab.
 
 GitHub Actions builds the extension on pushes, pull requests, and manual runs of **Build Chrome extension**. Download the `tabvault-chrome-extension-<version>` artifact from the workflow run and extract it to load it as an unpacked extension. Both the extension build and backend packaging use the release version in `server/VERSION.txt`. Update that file and run `cd server && uv lock` when preparing a new version. Vite adds the version to the built manifest, and CI reads that manifest to name the artifact.
 
-## Fast-save popup
+## Toolbar popup
 
-The toolbar popup is intentionally limited to rapid cleanup. The three arrow buttons carry both visible labels and browser tooltips:
+The list below the toolbar shows open tabs across browser windows, including Chrome tab groups. Use the highlighted link to switch to a tab. Search by title or URL, and use the checkboxes or Shift-click to select a range. A window or group checkbox selects its tabs. **Saved** marks an exact URL match in the library.
 
-| Button                   | Selected tabs                                                                 | Result of **Save selected & close**                  |
-| ------------------------ | ----------------------------------------------------------------------------- | ---------------------------------------------------- |
-| **Left** (`←`)           | Every tab to the left of the active tab                                       | Saves those HTTP(S) tabs to Inbox, then closes them. |
-| **All** (`↔`)           | Every tab in the current browser window                                       | Saves all eligible tabs to Inbox, then closes them.  |
-| **Right** (`→`)          | Every tab to the right of the active tab                                      | Saves those HTTP(S) tabs to Inbox, then closes them. |
-| **Use Chrome selection** | Chrome-highlighted tabs; falls back to the active tab if none are highlighted | Saves those tabs to Inbox, then closes them.         |
+The toolbar popup uses up to 800 × 600 pixels, depending on the space available. Use the view button to switch between the title list and **Block** view. Each window card shows its tab icons above its window actions. TabVault remembers your view. Click a window’s name in either view to edit the selected name. Click elsewhere, press Tab, or press Enter to save. Escape cancels, and saving an empty name restores the default.
 
-The popup stores each chosen tab in `chrome.storage.local` before closing it and sends a `TABVAULT_LIBRARY_UPDATED` message so an already-open side panel refreshes its Inbox. When a configured authenticated API is reachable, it also forwards the saved records to the server. Chrome internal pages are skipped and left open. The popup deliberately has no settings; use **Open TabVault workspace** for collection management, search, API connection, semantic controls, and alerts.
+Search highlights matching text and shows the current match and total beside the field. Use the arrow buttons or the Up and Down keys to move between matching tabs. Navigation wraps at either end. Use the filter button to show only matches. The selection toolbar can select extra copies of the same URL while keeping the most recently used copy, or select tabs used in the last 15 minutes. Actions for selected tabs include saving, pinning or unpinning, discarding inactive tabs, moving tabs to a new window, and closing. Window controls add a tab, focus the window (restoring it if minimized), save its tabs, or close it.
 
-The extension uses `chrome.storage.local` as its initial durable library store. The website preview uses browser `localStorage` when Chrome extension APIs are not available. See the [Supatabs interaction reference](../docs/SUPATABS_REFERENCE.md) for the directional interaction source and TabVault’s deliberate differences.
+In **Save tabs**, choose a destination and check whether tabs should close after saving. Each icon shows the number of tabs it covers. Hover for a description. **←** and **→** save tabs before or after the active tab. **↔** saves the entire current window. The checkmark saves tabs highlighted in Chrome and falls back
+to the active tab if Chrome reports no highlights. Chrome internal pages stay
+open.
+
+The default **New session** keeps closing enabled.
+Collection saves start with **Close tabs after saving** off. If you change the
+checkbox, the popup remembers your choice. Click a save button or focus it and
+press Enter. Space activates the selection only when closing is off. **Add
+current tab without closing** appends only the active page to the selected
+collection, including **Unassigned**. Quick destinations include manual and
+session collections.
+
+Choose **New collection or search…** before clicking a direction to open the collection picker in the popup for those tabs. Use the list to save an individual tab, a selection, a Chrome group, or a window. After a save closes tabs, use **Restore closed tabs** within ten seconds to reopen them. If Chrome dismisses the popup, reopen it to restore the most recent close with the time still remaining. Your saved library entries stay available after restoration.
+
+Click **Enable page context menu** in the popup to grant the optional
+permission. Right-click an HTTP(S) page and choose **Save to TabVault** and a
+destination to save just that page with its source tab left open.
+
+## Shortcuts and manual Chromium QA
+
+Open `chrome://extensions/shortcuts` to see or change the bindings. **Choose a
+collection for the active tab** has no default shortcut. When assigned, it opens the popup and shows the destination picker for the tab that was active when the shortcut ran. Programmatic popup opening is available in Chrome 127 and later. [Chrome extensions action API](https://developer.chrome.com/docs/extensions/reference/api/action#method-openPopup)
+
+**Open TabVault and save the active tab** keeps Ctrl+Shift+S on Windows and Linux and Command+Shift+S on macOS. It saves the active page and leaves it open. Ctrl+Shift can conflict with system input switching. If Chrome does not receive the shortcut, assign a different chord in Chrome's shortcut settings.
+
+With English and Russian layouts installed, use a disposable profile for the
+following checks.
+
+| Setup                                      | Action                                                                                                                           | Expected result                                                                                                   |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Popup open with tabs selected              | Switch layouts with Alt+Shift, Ctrl+Shift or Win+Space on Windows, Control+Space or Command+Space on macOS, Super+Space on Linux | No capture starts and browser tabs stay open. The OS may dismiss the popup as it takes focus.                     |
+| Popup open with a direction button focused | Switch layouts, then press Space while closing is checked                                                                        | No capture starts. The OS may dismiss the popup as it takes focus.                                                |
+| Popup open with closing checked            | Click a direction or focus it and press Enter, then choose Restore within ten seconds                                            | The selected eligible pages are saved first, then closed. Restore reopens them in order with their pinned status. |
+| Popup dismissed after closing tabs         | Reopen before ten seconds, then dismiss it and reopen after the original deadline                                                | The first reopen offers Restore for the most recent close. The button is absent after the deadline.               |
+| Legacy shortcut on a cold extension worker | Invoke the assigned shortcut in each layout with an HTTP(S) tab active                                                           | Chrome opens the side panel and saves that page when it receives the shortcut. The page stays open.               |
+| Collection shortcut assigned               | Invoke it with an HTTP(S) tab active while other windows are open                                                                | The destination picker opens in the toolbar popup for the original tab. Saving waits for confirmation.            |
+| Library search with composition active     | Use arrow keys, Enter and Escape during composition, then press Enter after committing text                                      | Composition leaves search navigation alone. A regular Enter opens the selected saved page.                        |
+| Page context menu permission granted       | Rename a collection, then use Save to TabVault on a separate page                                                                | The menu reflects the new collection name and leaves the source open.                                             |
+
+The extension stores its library in `chrome.storage.local`. The website preview
+uses browser `localStorage` when Chrome extension APIs are unavailable. See the
+[Supatabs interaction reference](../docs/SUPATABS_REFERENCE.md) for the
+directional interaction source.

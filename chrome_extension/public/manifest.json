@@ -3,7 +3,7 @@
   "name": "TabVault — Local Link Library",
   "description": "A local-first tab manager with a searchable collection side panel.",
   "action": {
-    "default_title": "TabVault fast save",
+    "default_title": "TabVault",
     "default_popup": "popup.html"
   },
   "background": {
@@ -14,6 +14,7 @@
     "default_path": "index.html"
   },
   "permissions": ["sidePanel", "tabs", "tabGroups", "storage", "alarms"],
+  "optional_permissions": ["contextMenus"],
   "host_permissions": ["http://*/*", "https://*/*"],
   "commands": {
     "save-current-tab": {
@@ -22,6 +23,9 @@
         "mac": "Command+Shift+S"
       },
       "description": "Open TabVault and save the active tab"
+    },
+    "open-save-workflow": {
+      "description": "Choose a collection for the active tab"
     }
   },
   "icons": {

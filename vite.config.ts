@@ -67,9 +67,7 @@ export default defineConfig({
         popup: path.resolve(
           import.meta.dirname,
           "chrome_extension",
-          "src",
-          "extension",
-          "popup.ts"
+          "popup.html"
         ),
         "popup-selection": path.resolve(
           import.meta.dirname,
@@ -81,9 +79,7 @@ export default defineConfig({
       },
       output: {
         entryFileNames: chunk =>
-          ["library-sync", "background", "popup", "popup-selection"].includes(
-            chunk.name
-          )
+          ["library-sync", "background", "popup-selection"].includes(chunk.name)
             ? `${chunk.name}.js`
             : "assets/[name]-[hash].js",
       },

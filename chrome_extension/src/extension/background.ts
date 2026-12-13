@@ -1,7 +1,14 @@
-import { captureTabs } from "@/domain/library/operations";
-import { commitLibrary } from "@/domain/library/store";
+import "./commands";
+import "./page-context-menu";
+import {
+  clearExpiredCloseUndo,
+  readLatestCloseUndo,
+  saveTabs,
+  undoCloseTabs,
+} from "./tab-capture";
 import { synchronizeLibrary } from "@/domain/server/sync";
 import { openChromeTabs } from "./open-tabs";
+import { forgetLiveWindowName } from "./live-tabs";
 import {
   readBrowserVault,
   readStorageMode,
@@ -11,16 +18,11 @@ import {
 const REFRESH_ALARM = "tabvault-library-refresh";
 /** Persist a complete session before closing capturable source tabs. @param {chrome.tabs.Tab[]} source - Requested browser tabs. @returns {Promise<object>} Capture, close, and sync counts. @throws {Error} Local persistence fails; source tabs remain open. */
 async function saveAndCloseTabs(source: chrome.tabs.Tab[]) {
-  const valid = source.filter(
-    (tab): tab is chrome.tabs.Tab & { id: number; url: string } =>
-      typeof tab.id === "number" &&
-      typeof tab.url === "string" &&
-      /^https?:\/\//i.test(tab.url)
-  );
-  if (valid.length) await commitLibrary(vault => captureTabs(vault, valid));
-  const closed = await Promise.allSettled(
-    valid.map(tab => chrome.tabs.remove(tab.id))
-  );
+  const result = await saveTabs({
+    tabs: source,
+    destination: { kind: "session" },
+    closeAfterSave: true,
+  });
   let serverSynced = false;
   try {
     await synchronizeLibrary();
@@ -29,9 +31,7 @@ async function saveAndCloseTabs(source: chrome.tabs.Tab[]) {
     /* The persisted session remains pending for retry. */
   }
   return {
-    savedCount: valid.length,
-    closedCount: closed.filter(r => r.status === "fulfilled").length,
-    skippedCount: source.length - valid.length,
+    ...result,
     failedCount: 0,
     serverSynced,
   };
@@ -43,10 +43,22 @@ async function restoreAlarms() {
 }
 chrome.runtime.onInstalled.addListener(() => void restoreAlarms());
 chrome.runtime.onStartup.addListener(() => void restoreAlarms());
+chrome.windows.onRemoved?.addListener(windowId => {
+  void forgetLiveWindowName(windowId).catch(() => undefined);
+});
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   let work: Promise<unknown>;
   if (message?.type === "TABVAULT_FAST_SAVE_AND_CLOSE")
     work = saveAndCloseTabs(message.tabs ?? []);
+  else if (message?.type === "TABVAULT_SAVE_TABS")
+    work = saveTabs(message).then(result => {
+      if (result.savedCount) void synchronizeLibrary().catch(() => undefined);
+      return result;
+    });
+  else if (message?.type === "TABVAULT_UNDO_CLOSE")
+    work = undoCloseTabs(message.undoToken);
+  else if (message?.type === "TABVAULT_GET_CLOSE_UNDO")
+    work = readLatestCloseUndo().then(receipt => receipt ?? null);
   else if (message?.type === "TABVAULT_OPEN_TABS")
     work = openChromeTabs(message.urls ?? [], message.group);
   else if (message?.type === "TABVAULT_REFRESH_LIBRARY")
@@ -64,6 +76,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name !== REFRESH_ALARM) return;
+  void clearExpiredCloseUndo().catch(() => undefined);
   void (async () => {
     if ((await readStorageMode()) !== "backend") return;
     const [vault, interval, status] = await Promise.all([
@@ -78,19 +91,5 @@ chrome.alarms.onAlarm.addListener(alarm => {
     )
       await synchronizeLibrary();
   })().catch(() => undefined);
-});
-chrome.commands.onCommand.addListener(async command => {
-  if (command !== "save-current-tab") return;
-  const [tab] = await chrome.tabs.query({
-    active: true,
-    lastFocusedWindow: true,
-  });
-  if (!tab?.id || !tab.windowId) return;
-  await chrome.sidePanel
-    .open({ windowId: tab.windowId })
-    .catch(() => undefined);
-  void chrome.runtime
-    .sendMessage({ type: "TABVAULT_CAPTURE_ACTIVE", tab })
-    .catch(() => undefined);
 });
 void restoreAlarms();

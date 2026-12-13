@@ -22,18 +22,14 @@ function TooltipProvider({
 }
 
 /**
- * Give each tooltip its own Radix provider and root.
+ * Share hover timing and behavior across triggers under the nearest provider.
  * @param {React.ComponentProps<typeof TooltipPrimitive.Root>} props - Component properties and children.
  * @returns {React.ReactElement} Tooltip root.
  */
 function Tooltip({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return (
-    <TooltipProvider>
-      <TooltipPrimitive.Root data-slot="tooltip" {...props} />
-    </TooltipProvider>
-  );
+  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
 }
 
 /**
