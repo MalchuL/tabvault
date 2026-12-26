@@ -14,6 +14,7 @@ import {
   readStorageMode,
   readSyncStatus,
   readLibraryRefreshInterval,
+  type ConnectionSettings,
   type SyncStatus,
 } from "@/domain/server/browserStorage";
 import { requestLibrarySync } from "@/domain/server/sync";
@@ -33,9 +34,9 @@ export function LibraryProvider({
     "saved" | "saving" | "error"
   >("saved");
   const [syncStatus, setSyncStatus] = useState<SyncStatus>();
-  const synchronize = useCallback(async () => {
+  const synchronize = useCallback(async (expected?: ConnectionSettings) => {
     try {
-      await requestLibrarySync();
+      await requestLibrarySync(expected);
     } finally {
       setSyncStatus(await readSyncStatus());
     }

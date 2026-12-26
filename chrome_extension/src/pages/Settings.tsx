@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { ArchiveRestore } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -21,8 +21,10 @@ import {
   DEFAULT_TABVAULT_API_KEY,
   readConnectionSettings,
   readLibraryRefreshInterval,
+  sameConnection,
   writeLibraryRefreshInterval,
   type ConnectionSettings,
+  type SyncStatus,
 } from "@/domain/server/browserStorage";
 
 /**
@@ -45,41 +47,79 @@ export default function Settings() {
   const { vault, synchronize, syncStatus } = useLibrary();
   const [saved, setSaved] = useState<ConnectionSettings>();
   const [draft, setDraft] = useState<ConnectionSettings>();
+  const [connectionStatus, setConnectionStatus] = useState<SyncStatus>();
   const [showKey, setShowKey] = useState(false);
   const [activity, setActivity] = useState("");
-  const busy = Boolean(activity);
-  const [checkResult, setCheckResult] = useState<{
+  const [loadError, setLoadError] = useState<string>();
+  const busy = Boolean(activity || loadError);
+  const [check, setCheck] = useState<{
+    draft: ConnectionSettings;
     message: string;
     failed: boolean;
   }>();
+  const checkResult = check?.draft === draft ? check : undefined;
+  const dirty = Boolean(draft && saved && !sameConnection(draft, saved));
   const [interval, setIntervalValue] = useState(0);
   const [pendingClear, setPendingClear] = useState<
     "browser" | "server" | "both" | null
   >(null);
+
+  /**
+   * Apply the connection paired with a storage update while retaining unsaved edits.
+   * @param {ConnectionSettings} settings - Latest persisted connection.
+   * @param {SyncStatus | undefined} outcome - Sync result that prompted the read.
+   */
+  const reconcile = useEffectEvent(
+    (settings: ConnectionSettings, outcome?: SyncStatus) => {
+      const changed = !saved || !sameConnection(saved, settings);
+      if (changed) {
+        setSaved(settings);
+        setShowKey(false);
+        setPendingClear(null);
+      }
+      const synced =
+        outcome?.serverSyncedAt &&
+        outcome.serverSyncedAt !== connectionStatus?.serverSyncedAt;
+      // Checks belong to the exact draft, even if a slow check finishes after a retry.
+      if (
+        (changed || synced) &&
+        (!dirty || (draft && sameConnection(draft, settings)))
+      )
+        setDraft(settings);
+      setConnectionStatus(outcome);
+    }
+  );
+
   useEffect(() => {
+    let active = true;
     void Promise.all([readConnectionSettings(), readLibraryRefreshInterval()])
       .then(([settings, seconds]) => {
-        setSaved(settings);
-        setDraft(settings);
+        if (!active) return;
+        setLoadError(undefined);
+        reconcile(settings, syncStatus);
         setIntervalValue(seconds);
       })
-      .catch(() =>
-        setCheckResult({
-          failed: true,
-          message:
-            "Could not read the saved connection. Reload Settings to retry.",
-        })
-      );
-  }, []);
+      .catch(() => {
+        if (!active) return;
+        setLoadError(
+          "Could not read the saved connection. Reload Settings to retry."
+        );
+        setConnectionStatus(undefined);
+        setPendingClear(null);
+        setShowKey(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [syncStatus]);
   if (!draft || !saved)
     return (
-      <main className="p-6" role={checkResult ? "alert" : "status"}>
-        {checkResult?.message ?? "Loading settings…"}
+      <main className="p-6" role={loadError ? "alert" : "status"}>
+        {loadError ?? "Loading settings…"}
       </main>
     );
 
   const { mode, url, key } = draft;
-  const dirty = mode !== saved.mode || url !== saved.url || key !== saved.key;
   const backend = mode === "backend";
   const candidate = {
     mode,
@@ -93,7 +133,7 @@ export default function Settings() {
   const edit = (change: Partial<ConnectionSettings>) => {
     setDraft({ ...draft, ...change });
     setPendingClear(null);
-    setCheckResult(undefined);
+    setCheck(undefined);
   };
 
   /** Disable conflicting settings actions for the lifetime of an operation.
@@ -103,7 +143,7 @@ export default function Settings() {
    */
   const work = async (progress: string, action: () => Promise<void>) => {
     setActivity(progress);
-    setCheckResult(undefined);
+    setCheck(undefined);
     try {
       await action();
     } catch (error) {
@@ -123,7 +163,8 @@ export default function Settings() {
         backend &&
         (!/^https?:\/\//i.test(candidate.url) || !URL.canParse(candidate.url))
       ) {
-        setCheckResult({
+        setCheck({
+          draft,
           failed: true,
           message: "Enter an HTTP or HTTPS server URL.",
         });
@@ -136,12 +177,17 @@ export default function Settings() {
             candidate.key,
             vault.sync.generation
           );
-          setCheckResult({
+          setCheck({
+            draft,
             failed: false,
             message: "Server reachable. This check did not sync your library.",
           });
         } catch (error) {
-          setCheckResult({ failed: true, message: connectionError(error) });
+          setCheck({
+            draft,
+            failed: true,
+            message: connectionError(error),
+          });
         }
         return;
       }
@@ -149,10 +195,11 @@ export default function Settings() {
       await saveConnection(settings);
       setSaved(settings);
       setDraft(settings);
+      setConnectionStatus(undefined);
       setPendingClear(null);
       if (backend) {
         try {
-          await synchronize();
+          await synchronize(settings);
         } catch {
           // The sync owner publishes the durable failure with recovery instructions.
           toast.error("Connection saved. The library could not sync.");
@@ -202,7 +249,13 @@ export default function Settings() {
           {activity}
         </span>
       </header>
-      <SyncNotice />
+      {loadError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {loadError}
+        </p>
+      ) : (
+        <SyncNotice />
+      )}
       <div
         className={
           backend ? "grid items-start gap-4 lg:grid-cols-[1.2fr_1fr]" : ""
@@ -217,7 +270,8 @@ export default function Settings() {
             dirty,
             busy,
             checkResult:
-              !dirty && checkResult?.message === syncStatus?.error
+              loadError ||
+              (!dirty && checkResult?.message === syncStatus?.error)
                 ? undefined
                 : checkResult,
             onSave: () => void connect(true),
@@ -237,7 +291,9 @@ export default function Settings() {
             <LibraryRefreshPanel
               refreshInterval={interval}
               synced={
-                !dirty && !checkResult?.failed && syncStatus?.state === "synced"
+                !dirty &&
+                !checkResult?.failed &&
+                connectionStatus?.state === "synced"
               }
               disabled={busy || dirty}
               onIntervalChange={seconds =>
@@ -248,7 +304,7 @@ export default function Settings() {
               }
               onRefresh={() =>
                 void work("Refreshing library…", async () => {
-                  await synchronize();
+                  await synchronize(saved);
                   toast.success("Library refreshed");
                 })
               }

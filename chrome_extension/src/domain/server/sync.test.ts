@@ -250,7 +250,7 @@ it("reports conflicts from older servers and clears the alert only after a succe
   expect((await readBrowserVault())?.sync.pending).toEqual({});
 });
 
-it("refuses recovery for a connection changed in another context before exporting or loading", async () => {
+it("refuses refresh and recovery after another context changes the connection", async () => {
   harness();
   const fetch = vi.fn();
   const exportLocal = vi.fn();
@@ -260,7 +260,12 @@ it("refuses recovery for a connection changed in another context before exportin
     url: "http://previous",
     key: "test-key",
   } as const;
-  await saveConnection({ ...previous, url: "http://other" });
+  await saveConnection(previous);
+  const switching = saveConnection({ ...previous, url: "http://other" });
+  await expect(synchronizeLibrary(previous)).rejects.toThrow(
+    "Connection settings changed"
+  );
+  await switching;
   await expect(
     loadServerLibrary(true, { connection: previous, exportLocal })
   ).rejects.toThrow("Connection settings changed");

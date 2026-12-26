@@ -162,6 +162,45 @@ for (const destination of ["collection-drop-research", "tab-group-empty"]) {
   });
 }
 
+test("dropping beyond either edge of a scrolled collection shelf cancels the preview", async ({
+  page,
+}) => {
+  await openSchemaV5Library(page);
+  await page.evaluate(() => {
+    const vault = JSON.parse(localStorage.getItem("tabvault-v3")!);
+    for (const group of vault.library.vaultGroups.slice(0, 2)) {
+      group.details.category = "manual";
+      group.details.name = group.details.name.repeat(12);
+    }
+    localStorage.setItem("tabvault-v3", JSON.stringify(vault));
+  });
+  await page.reload();
+  const before = await savedLibrary(page);
+  const shelf = page.getByTestId("collection-drop-shelf");
+  await shelf.evaluate(el => {
+    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+  });
+  const { x, width } = (await shelf.boundingBox())!;
+  for (const [id, outside] of [
+    ["session", x - 44],
+    ["research", x + width + 12],
+  ] as const) {
+    const chip = page.getByTestId(`collection-drop-${id}`);
+    const rect = (await chip.boundingBox())!;
+    expect(outside).toBeGreaterThan(rect.x);
+    expect(outside).toBeLessThan(rect.x + rect.width);
+    await startDrag(page, page.getByTestId("tab-drag-handle-t-1001"));
+    const y = rect.y + rect.height / 2;
+    await page.mouse.move(rect.x + rect.width / 2, y);
+    await expect(chip).toHaveAttribute("data-drop-active", "true");
+    await page.mouse.move(outside, y);
+    await expect(chip).toHaveAttribute("data-drop-active", "false");
+    await page.mouse.up();
+    await expect(page.getByTestId("tab-drag-preview")).toHaveCount(0);
+    expect(await savedLibrary(page)).toEqual(before);
+  }
+});
+
 test("moving a tab into a session keeps its category", async ({ page }) => {
   await openSchemaV5Library(page);
   await startDrag(page, page.getByTestId("tab-drag-handle-t-1001"));

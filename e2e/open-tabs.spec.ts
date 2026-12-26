@@ -951,6 +951,38 @@ test("range saves use the chosen collection even for one eligible tab", async ({
   await expect(current).toBeDisabled();
 });
 
+test("short popups keep search matches reachable with save and sync notices", async ({
+  page,
+}) => {
+  await openTabs(page);
+  await page.setViewportSize({ width: 320, height: 400 });
+  await page.getByLabel("Close tabs after saving").uncheck();
+  await page
+    .getByRole("button", { name: "Save all tabs in this window" })
+    .click();
+  await expect(page.getByText("2 saved, 0 closed. 1 skipped.")).toBeVisible();
+  await page.evaluate(() =>
+    chrome.storage.local.set({
+      "tabvault-sync-status": {
+        state: "pending",
+        error: "Offline",
+        localSavedAt: Date.now(),
+      },
+    })
+  );
+  await expect(page.getByRole("alert")).toContainText("Sync paused");
+  await page.getByRole("checkbox", { name: "Select Alpha article" }).click();
+  const search = page.getByRole("searchbox", { name: "Search open tabs" });
+  await search.fill("article");
+  const first = page.getByRole("button", { name: "Switch to Alpha article" });
+  const last = page.getByRole("button", { name: "Switch to Existing article" });
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await search.press("ArrowUp");
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Switch to Block view" }).click();
+  await expect(last).toBeInViewport({ ratio: 1 });
+});
+
 test("the current window can still be renamed in a narrow popup", async ({
   page,
 }) => {

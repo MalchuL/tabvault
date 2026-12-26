@@ -72,7 +72,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       success: true,
     }));
   else if (message?.type === "TABVAULT_REFRESH_LIBRARY")
-    work = synchronizeLibrary().then(() => ({ success: true, synced: true }));
+    work = synchronizeLibrary(message.expected).then(() => ({
+      success: true,
+      synced: true,
+    }));
   else if (message?.type === "TABVAULT_CONFIGURE_LIBRARY_REFRESH")
     work = restoreAlarms().then(() => ({ success: true }));
   else return;

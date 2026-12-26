@@ -3,6 +3,112 @@ import { readFile } from "node:fs/promises";
 import { openSchemaV5Library } from "./schema-v5-fixture";
 import { readVault, seedServer, test } from "./transfer-fixture";
 
+test("Settings follows a connection saved in another window and preserves unsaved edits", async ({
+  page,
+  context,
+  server,
+}) => {
+  await context.route("http://offline.test/**", route => route.abort());
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Backend preferred" }).click();
+  const endpoint = page.getByLabel("API endpoint");
+  await endpoint.fill("http://offline.test");
+  await page.getByRole("button", { name: "Save & check" }).click();
+  await expect(page.getByRole("alert")).toContainText("Sync paused");
+  const clear = page.getByRole("button", { name: "Clear server library" });
+  const confirm = page.getByRole("button", { name: "Confirm clear" });
+  const refresh = page.getByRole("button", { name: "Refresh library now" });
+  await clear.click();
+  await expect(confirm).toBeVisible();
+
+  const other = await context.newPage();
+  await other.goto("/settings");
+  const otherEndpoint = other.getByLabel("API endpoint");
+  const save = other.getByRole("button", { name: "Save & check" });
+  await otherEndpoint.fill(server.url);
+  await other.getByLabel("API key", { exact: true }).fill(server.apiKey);
+  await save.click();
+  const synced = page.getByText("Synced to server", { exact: true });
+  await expect(synced).toBeVisible();
+  await expect(endpoint).toHaveValue(server.url);
+  await expect(page.getByLabel("API key", { exact: true })).toHaveValue(
+    server.apiKey
+  );
+  await expect(confirm).toHaveCount(0);
+
+  // Only the first window fails to read the next saved endpoint.
+  await clear.click();
+  await page.evaluate(() => {
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      const value = read.call(this, key);
+      if (
+        key === "tabvault-local-server-url" &&
+        value === "http://offline.test"
+      )
+        throw new Error("Storage unavailable");
+      return value;
+    };
+  });
+  await otherEndpoint.fill("http://offline.test");
+  await save.click();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "Could not read the saved connection"
+  );
+  await expect(confirm).toHaveCount(0);
+  await expect(synced).toHaveCount(0);
+  await expect(refresh).toBeDisabled();
+  await expect(endpoint).toHaveValue(server.url);
+  await otherEndpoint.fill(server.url);
+  await save.click();
+  await expect(synced).toBeVisible();
+  await expect(refresh).toBeEnabled();
+
+  await endpoint.fill("http://draft.test");
+  await other.getByRole("button", { name: "Local only" }).click();
+  await other.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Set up sync" })).toBeVisible();
+  await expect(endpoint).toHaveValue("http://draft.test");
+  await expect(synced).toHaveCount(0);
+  await expect(refresh).toBeDisabled();
+});
+
+test("a successful sidebar retry clears only checks for the saved connection", async ({
+  page,
+  server,
+}) => {
+  const health = `${server.url}/api/v1/health`;
+  await page.route(health, route => route.abort());
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Backend preferred" }).click();
+  await page.getByLabel("API endpoint").fill(server.url);
+  const key = page.getByLabel("API key", { exact: true });
+  await key.fill(server.apiKey);
+  await page.getByRole("button", { name: "Save & check" }).click();
+  const warning = page.getByRole("main").getByRole("alert");
+  await expect(warning).toContainText("Could not reach the server");
+  const check = page.getByRole("button", { name: "Check now" });
+  await check.click();
+  await expect(check).toBeEnabled();
+  await page.unroute(health);
+  const retry = page.getByRole("button", {
+    name: "Refresh library",
+    exact: true,
+  });
+  await retry.click();
+  await expect(
+    page.getByText("Synced to server", { exact: true })
+  ).toBeVisible();
+  await expect(warning).toHaveCount(0);
+
+  await key.fill("invalid-draft-key");
+  await check.click();
+  await expect(warning).toContainText("Check the API key");
+  await retry.click();
+  await expect(retry).toBeEnabled();
+  await expect(warning).toContainText("Check the API key");
+});
+
 test("switching servers protects pending edits and explains recovery before and after saving", async ({
   page,
   server,
