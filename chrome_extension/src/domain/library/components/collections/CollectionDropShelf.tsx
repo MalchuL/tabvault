@@ -1,5 +1,9 @@
 import { useDroppable } from "@dnd-kit/react";
-import { pointerIntersection } from "@dnd-kit/collision";
+import {
+  pointerIntersection,
+  type CollisionDetector,
+} from "@dnd-kit/collision";
+import { Droppable } from "@dnd-kit/dom";
 import type { VaultGroup } from "@/domain/library/types";
 import { categoryColor } from "@/domain/library/categoryColor";
 
@@ -31,6 +35,22 @@ export function CollectionDropShelf({ groups }: { groups: VaultGroup[] }) {
 }
 
 /**
+ * Exclude the part of a chip clipped by the scrolling shelf from pointer drops.
+ * @param {Parameters<CollisionDetector>[0]} input - Candidate chip and drag position.
+ * @returns {ReturnType<CollisionDetector>} The original keyboard or visible pointer hit, otherwise null.
+ */
+const visibleChipIntersection: CollisionDetector = input => {
+  const hit = pointerIntersection(input);
+  const { dragOperation, droppable } = input;
+  if (!hit || dragOperation.activatorEvent instanceof KeyboardEvent) return hit;
+  const { x, y } = dragOperation.position.current;
+  return droppable instanceof Droppable &&
+    droppable.element?.contains(document.elementFromPoint(x, y))
+    ? hit
+    : null;
+};
+
+/**
  * Register one group as a droppable tab destination.
  * @param {{ group: VaultGroup }} props - Manual group represented by the chip.
  * @returns {JSX.Element} Chip with active drop feedback.
@@ -39,7 +59,7 @@ function CollectionDropChip({ group }: { group: VaultGroup }) {
   const { isDropTarget, ref } = useDroppable({
     id: `collection-drop:${group.id}`,
     data: { groupId: group.id },
-    collisionDetector: pointerIntersection,
+    collisionDetector: visibleChipIntersection,
     // Quick-move chips take priority over nearby tab collisions.
     collisionPriority: 4,
   });

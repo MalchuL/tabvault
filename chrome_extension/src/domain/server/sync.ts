@@ -119,10 +119,21 @@ export async function saveConnection(
   });
 }
 
-/** Synchronize persisted data; failed attempts retain all pending changes. @returns {Promise<void>} Completes after durable acknowledgement. @throws {Error} Network, validation, generation, or storage failure. */
-export async function synchronizeLibrary(): Promise<void> {
+/**
+ * Synchronize persisted data, retaining pending changes on failure.
+ * @param {ConnectionSettings | undefined} expected - Connection shown for an explicit Settings refresh.
+ * @returns {Promise<void>} Completes after durable acknowledgement.
+ * @throws {Error} The connection changed or the sync transaction failed.
+ */
+export async function synchronizeLibrary(
+  expected?: ConnectionSettings
+): Promise<void> {
   return navigator.locks.request("tabvault-sync", async () => {
-    const { mode, url: baseUrl, key: apiKey } = await readConnectionSettings();
+    const {
+      mode,
+      url: baseUrl,
+      key: apiKey,
+    } = await readConnectionSettings(expected);
     if (mode !== "backend") {
       await writeSyncStatus({ state: "local_only", localSavedAt: Date.now() });
       return;
@@ -182,17 +193,25 @@ export async function synchronizeLibrary(): Promise<void> {
     }
   });
 }
-/** Request the single sync owner appropriate to this runtime. @returns {Promise<void>} Completion of the requested attempt. @throws {Error} Sync failure reported by the owner. */
-export async function requestLibrarySync(): Promise<void> {
+/**
+ * Request a sync from the owner for this runtime.
+ * @param {ConnectionSettings | undefined} expected - Connection to verify under the sync lock.
+ * @returns {Promise<void>} Completion of the requested attempt.
+ * @throws {Error} Sync failure reported by the owner.
+ */
+export async function requestLibrarySync(
+  expected?: ConnectionSettings
+): Promise<void> {
   if (globalThis.chrome?.runtime?.id && typeof window !== "undefined") {
     const result = await chrome.runtime.sendMessage({
       type: "TABVAULT_REFRESH_LIBRARY",
+      expected,
     });
     if (!result?.success)
       throw new Error(result?.error ?? "Synchronization failed");
     return;
   }
-  return synchronizeLibrary();
+  return synchronizeLibrary(expected);
 }
 type LibraryRecovery = {
   connection: ConnectionSettings;

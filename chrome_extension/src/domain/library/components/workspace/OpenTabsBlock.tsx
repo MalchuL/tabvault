@@ -150,7 +150,7 @@ export function OpenTabsBlock({
       ref={scroller}
       role="region"
       aria-label="Open tab blocks"
-      className="thin-scrollbar min-h-0 flex-1 overflow-y-auto rounded-lg border bg-card shadow-xs"
+      className="thin-scrollbar min-h-28 flex-1 overflow-y-auto rounded-lg border bg-card shadow-xs"
       onKeyDown={navigate}
       onScroll={event => {
         scroll.update({ top: event.currentTarget.scrollTop });

@@ -33,8 +33,25 @@ export type ConnectionSettings = {
 };
 
 /**
+ * Compare the destination and credentials, including local-only mode.
+ * @param {ConnectionSettings} first - Previously loaded or edited settings.
+ * @param {ConnectionSettings} second - Settings to compare against.
+ * @returns {boolean} Whether both represent the same connection.
+ */
+export function sameConnection(
+  first: ConnectionSettings,
+  second: ConnectionSettings
+) {
+  return (
+    first.mode === second.mode &&
+    first.url === second.url &&
+    first.key === second.key
+  );
+}
+
+/**
  * Read the active connection independently of any draft in Settings.
- * @param {ConnectionSettings | undefined} expected - Server confirmed by the user for a replacement or recovery.
+ * @param {ConnectionSettings | undefined} expected - Server confirmed for refresh, replacement or recovery.
  * @returns {Promise<ConnectionSettings>} Saved mode, normalized endpoint and credential.
  * @throws {Error} Another window changed the confirmed server or disabled sync.
  */
@@ -46,17 +63,12 @@ export async function readConnectionSettings(
     readLocalServerUrl(),
     readApiKey(),
   ]);
-  if (
-    expected &&
-    (mode !== "backend" ||
-      mode !== expected.mode ||
-      url !== expected.url ||
-      key !== expected.key)
-  )
+  const settings = { mode, url, key };
+  if (expected && (mode !== "backend" || !sameConnection(settings, expected)))
     throw new Error(
       "Connection settings changed. Reload Settings and check the server before continuing."
     );
-  return { mode, url, key };
+  return settings;
 }
 
 export type BrowserVaultInspection =

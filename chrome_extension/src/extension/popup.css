@@ -18,6 +18,8 @@
   flex-direction: column;
   max-width: 100vw;
   height: 600px;
+  /* Let the toolbar scroll away when the tab list needs the space. */
+  overflow: auto;
 }
 
 .popup-fit-viewport .popup-shell {
@@ -326,7 +328,6 @@
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
-  overflow: auto;
   padding: 10px 12px 12px;
 }
 

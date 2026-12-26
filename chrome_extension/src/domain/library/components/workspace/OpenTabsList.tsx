@@ -141,7 +141,7 @@ export function OpenTabsList({
       ref={scroller}
       role="region"
       aria-label="Open tab list"
-      className="thin-scrollbar min-h-0 flex-1 overflow-y-auto rounded-lg border bg-card shadow-xs"
+      className="thin-scrollbar min-h-28 flex-1 overflow-y-auto rounded-lg border bg-card shadow-xs"
       onKeyDown={navigate}
       onScroll={event => {
         const top = event.currentTarget.scrollTop;
