@@ -32,11 +32,12 @@ class SystemService:
         Returns:
             HealthDTO: Current service and library health status.
         """
-        tabs, groups, tags = await self.repository.health_counts(utc_now())
+        generation, tabs, groups, tags = await self.repository.health_summary(utc_now())
         return HealthDTO(
             status="ok",
             version=VERSION,
             schema_version=5,
+            generation=generation,
             storage=StorageCountsDTO(tabs=tabs, groups=groups, tags=tags),
         )
 

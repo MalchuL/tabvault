@@ -267,13 +267,21 @@ export function setViewed(
 type CaptureSource = { url: string; title?: string; id?: number };
 type CollectionDetails = { name: string; color?: string };
 type SplitCollection = CollectionDetails & { tabIds: number[] };
+type CaptureOrder = "append" | "prepend";
 
 export type CaptureDestination =
   | { kind: "auto" }
   | { kind: "session"; name?: string }
   | ({ kind: "new" } & CollectionDetails)
-  | { kind: "existing"; groupId: string | null }
+  | { kind: "existing"; groupId: string | null; order?: CaptureOrder }
   | { kind: "split"; groups: SplitCollection[] };
+
+/** Older workers recognize the explicit Unassigned ID and ignore the optional order. */
+export const UNASSIGNED_QUICK_SAVE = {
+  kind: "existing",
+  groupId: null,
+  order: "prepend",
+} as const satisfies CaptureDestination;
 
 /**
  * Insert new occurrences at either end of the selected collection.
@@ -289,7 +297,7 @@ export function addTabsToGroup(
   vault: PersistedVault,
   sources: CaptureSource[],
   groupId: string | null,
-  order: "append" | "prepend" = "append"
+  order: CaptureOrder = "append"
 ): PersistedVault {
   if (
     groupId !== null &&
@@ -380,9 +388,14 @@ export function captureTabs(
 ): PersistedVault {
   if (!sources.length) return vault;
   if (destination.kind === "auto" && sources.length === 1)
-    return addTabsToGroup(vault, sources, null, "prepend");
+    destination = UNASSIGNED_QUICK_SAVE;
   if (destination.kind === "existing")
-    return addTabsToGroup(vault, sources, destination.groupId);
+    return addTabsToGroup(
+      vault,
+      sources,
+      destination.groupId,
+      destination.order
+    );
   let batches: { details?: CollectionDetails; sources: CaptureSource[] }[];
   switch (destination.kind) {
     case "auto":

@@ -9,6 +9,7 @@ import {
 import { synchronizeLibrary } from "@/domain/server/sync";
 import { openChromeTabs } from "./open-tabs";
 import { forgetLiveWindowName } from "./live-tabs";
+import { moveOpenTab } from "./move-open-tab";
 import {
   readBrowserVault,
   readStorageMode,
@@ -66,6 +67,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     work = readLatestCloseUndo().then(receipt => receipt ?? null);
   else if (message?.type === "TABVAULT_OPEN_TABS")
     work = openChromeTabs(message.urls ?? [], message.group);
+  else if (message?.type === "TABVAULT_MOVE_OPEN_TAB")
+    work = moveOpenTab(message.tabId, message.target).then(() => ({
+      success: true,
+    }));
   else if (message?.type === "TABVAULT_REFRESH_LIBRARY")
     work = synchronizeLibrary().then(() => ({ success: true, synced: true }));
   else if (message?.type === "TABVAULT_CONFIGURE_LIBRARY_REFRESH")

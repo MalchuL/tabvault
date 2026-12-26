@@ -10,23 +10,22 @@ GitHub Actions builds the extension on pushes, pull requests, and manual runs of
 
 The list below the toolbar shows open tabs across browser windows, including Chrome tab groups. Use the highlighted link to switch to a tab. Search by title or URL, and use the checkboxes or Shift-click to select a range. A window or group checkbox selects its tabs. **Saved** marks an exact URL match in the library.
 
-The toolbar popup uses up to 800 × 600 pixels, depending on the space available. Use the view button to switch between the title list and **Block** view. Each window card shows its tab icons above its window actions. TabVault remembers your view. Click a window’s name in either view to edit the selected name. Click elsewhere, press Tab, or press Enter to save. Escape cancels, and saving an empty name restores the default.
+The toolbar popup uses up to 800 × 600 pixels, depending on the space available. Use the view button to switch between the title list and **Block** view. Each window card shows its tab icons above its window actions. TabVault remembers your view. In either view, click a window’s name to bring it forward or click the adjacent pencil to edit its name. Click elsewhere in the popup, press Tab, or press Enter to save. Escape cancels, and saving an empty name restores the default.
 
 Search highlights matching text and shows the current match and total beside the field. Use the arrow buttons or the Up and Down keys to move between matching tabs. Navigation wraps at either end. Use the filter button to show only matches. The selection toolbar can select extra copies of the same URL while keeping the most recently used copy, or select tabs used in the last 15 minutes. Actions for selected tabs include saving, pinning or unpinning, discarding inactive tabs, moving tabs to a new window, and closing. Window controls add a tab, focus the window (restoring it if minimized), save its tabs, or close it.
 
-In **Save tabs**, choose a destination and check whether tabs should close after saving. Each icon shows the number of tabs it covers. Hover for a description. **←** and **→** save tabs before or after the active tab. **↔** saves the entire current window. The checkmark saves tabs highlighted in Chrome and falls back
+Click **Save current tab to Unassigned** to save the active page at the top of **Unassigned** and keep it open.
+
+On the row below, choose a collection under **Save to** and check whether those tabs should close after saving. Each icon shows the number of tabs it covers. Hover for a description. **←** and **→** save tabs before or after the active tab. **↔** saves the entire current window. The checkmark saves tabs highlighted in Chrome and falls back
 to the active tab if Chrome reports no highlights. Chrome internal pages stay
 open.
 
-The default **New session** keeps closing enabled.
-Collection saves start with **Close tabs after saving** off. If you change the
+The directional buttons default to **New session** for any number of eligible tabs.
+Closing starts enabled for a new session and off for other collections. If you change the
 checkbox, the popup remembers your choice. Click a save button or focus it and
-press Enter. Space activates the selection only when closing is off. **Add
-current tab without closing** appends only the active page to the selected
-collection, including **Unassigned**. Quick destinations include manual and
-session collections.
+press Enter. Space activates the selection only when closing is off.
 
-Choose **New collection or search…** before clicking a direction to open the collection picker in the popup for those tabs. Use the list to save an individual tab, a selection, a Chrome group, or a window. After a save closes tabs, use **Restore closed tabs** within ten seconds to reopen them. If Chrome dismisses the popup, reopen it to restore the most recent close with the time still remaining. Your saved library entries stay available after restoration.
+Choose an existing collection directly, or select **Choose collection…** before clicking a direction to create or search for a collection. Use the list to save an individual tab, a selection, a Chrome group, or a window. After a save closes tabs, use **Restore closed tabs** within ten seconds to reopen them. If Chrome dismisses the popup, reopen it to restore the most recent close with the time still remaining. Your saved library entries stay available after restoration.
 
 Click **Enable page context menu** in the popup to grant the optional
 permission. Right-click an HTTP(S) page and choose **Save to TabVault** and a

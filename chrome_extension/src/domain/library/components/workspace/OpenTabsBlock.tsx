@@ -150,7 +150,7 @@ export function OpenTabsBlock({
       ref={scroller}
       role="region"
       aria-label="Open tab blocks"
-      className="thin-scrollbar min-h-0 flex-1 overflow-y-auto rounded-lg border border-[#ded9cd] bg-[#fffdf8]"
+      className="thin-scrollbar min-h-0 flex-1 overflow-y-auto rounded-lg border bg-card shadow-xs"
       onKeyDown={navigate}
       onScroll={event => {
         scroll.update({ top: event.currentTarget.scrollTop });
@@ -165,6 +165,7 @@ export function OpenTabsBlock({
         {cards.map(({ heading, runs }, index) => (
           <section
             className="open-tab-card"
+            data-drop-window={heading.window.id}
             data-size={sizes[index]}
             key={heading.key}
           >
@@ -178,6 +179,7 @@ export function OpenTabsBlock({
               {runs.map(({ heading: group, tabs }) => (
                 <div
                   className={group ? "open-tab-group" : undefined}
+                  data-drop-group={group?.groups[0].id}
                   data-wide={tabs.length > COMPACT_RUN_CAPACITY || undefined}
                   key={group?.key ?? tabs[0].key}
                   style={

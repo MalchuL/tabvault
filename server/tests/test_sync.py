@@ -117,6 +117,7 @@ def test_tombstones_block_resurrection_and_archive_group_members(client, headers
 
 def test_generation_reset_and_direct_restore(client, headers):
     first = initial(client, headers)
+    assert client.get("/api/v1/health", headers=headers).json()["generation"] == first["generation"]
     cleared = client.delete("/api/v1/library", headers=headers)
     assert cleared.status_code == 200
     downloaded = client.get(
@@ -128,6 +129,7 @@ def test_generation_reset_and_direct_restore(client, headers):
         sync(client, headers, [change("tab", "t", tab())], first["generation"]).status_code == 409
     )
     empty = sync(client, headers).json()
+    assert client.get("/api/v1/health", headers=headers).json()["generation"] == empty["generation"]
     assert empty["generation"] != first["generation"] and empty["document"]["library"]["tabs"] == []
     restored = client.post(
         f"/api/v1/backups/{cleared.json()['data']['backupSnapshotId']}/restore", headers=headers

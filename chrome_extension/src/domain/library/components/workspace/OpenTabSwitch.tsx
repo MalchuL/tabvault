@@ -122,6 +122,7 @@ export function OpenTabSwitch({
           aria-label={`Switch to ${title}`}
           aria-pressed={tileState?.selected}
           data-open-tab={tab.id}
+          draggable
           data-match={tileState?.match || undefined}
           data-current-match={tileState?.activeMatch || undefined}
           data-dimmed={tileState?.dimmed || undefined}
@@ -150,6 +151,7 @@ export function OpenTabSwitch({
             <img
               className={`${iconSize} shrink-0 rounded-sm`}
               src={icon}
+              draggable={false}
               alt=""
               loading={tileState ? "lazy" : undefined}
               referrerPolicy="no-referrer"

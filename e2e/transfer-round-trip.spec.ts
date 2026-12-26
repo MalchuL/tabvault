@@ -434,6 +434,10 @@ test("server replace preserves a complete pre-replacement backup and cancelling 
   ).toBeVisible();
   await expectSameDocument(await serverDocument(server), before);
   // Restore changes generation; the stale browser must explicitly adopt it.
+  await expect(page.getByRole("alert")).toContainText("different library");
+  await expect(page.getByText("Synced to server", { exact: true })).toHaveCount(
+    0
+  );
   expect((await readVault(page)).library.tabs).toEqual([]);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   page.once("dialog", dialog => dialog.accept());

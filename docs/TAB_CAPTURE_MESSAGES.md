@@ -3,14 +3,19 @@
 `TABVAULT_SAVE_TABS` accepts browser `tabs`, an explicit `closeAfterSave`
 boolean, and one destination.
 
-| Destination | Fields                           | Effect                                                                                   |
-| ----------- | -------------------------------- | ---------------------------------------------------------------------------------------- |
-| `auto`      | `kind`                           | Puts one eligible tab first in Unassigned or creates a session for multiple tabs.        |
-| `session`   | `kind`, optional `name`          | Creates a session collection with the supplied name or a local timestamp.                |
-| `window`    | `kind`                           | Creates a session collection using the source window’s custom name or a local timestamp. |
-| `new`       | `kind`, `name`, optional `color` | Creates a manual collection.                                                             |
-| `existing`  | `kind`, `groupId`                | Appends to the collection or to Unassigned when the ID is null.                          |
-| `split`     | `kind`, `groups`                 | Each `{ tabIds, name, color? }` entry creates a manual collection for its eligible tabs. |
+| Destination | Fields                              | Effect                                                                                   |
+| ----------- | ----------------------------------- | ---------------------------------------------------------------------------------------- |
+| `auto`      | `kind`                              | Puts one eligible tab first in Unassigned or creates a session for multiple tabs.        |
+| `session`   | `kind`, optional `name`             | Creates a session collection with the supplied name or a local timestamp.                |
+| `window`    | `kind`                              | Creates a session collection using the source window’s custom name or a local timestamp. |
+| `new`       | `kind`, `name`, optional `color`    | Creates a manual collection.                                                             |
+| `existing`  | `kind`, `groupId`, optional `order` | Adds to the given collection, or Unassigned for a null ID. Defaults to `append`.         |
+| `split`     | `kind`, `groups`                    | Each `{ tabIds, name, color? }` entry creates a manual collection for its eligible tabs. |
+
+The popup's **Save current tab to Unassigned** button sends `existing` with
+`groupId: null`, `order: "prepend"` and `closeAfterSave: false`. Workers from
+before the introduction of `auto` also accept this destination and append the
+tab to Unassigned using their original ordering.
 
 The worker commits all saved records together in the local library. A successful
 response includes `success: true`, `savedCount`, `closedCount`, and

@@ -2,7 +2,11 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/shared/IconButton";
 import { ContextHelp } from "@/components/shared/ContextHelp";
 import {
-  Boxes,
+  Grid2X2,
+  Cloud,
+  HardDrive,
+  Plus,
+  Sparkles,
   SlidersHorizontal,
   ChevronRight,
   LayoutList,
@@ -10,130 +14,125 @@ import {
   Search,
 } from "lucide-react";
 import { Link } from "wouter";
+import type { SyncStatus } from "@/domain/server/browserStorage";
 import type { LibraryViewMode } from "@/domain/library/types";
-
-const logoUrl = "/icon-128.png";
-
-/**
- * Display the TabVault icon at a caller-selected size.
- * The image retains its product alt text for screen readers.
- * @param {{ className?: string }} props - Optional CSS classes controlling the icon size.
- * @returns {React.ReactElement} Branded image.
- */
-function BrandMark({ className = "h-8 w-8" }: { className?: string }) {
-  return (
-    <img
-      src={logoUrl}
-      alt="TabVault"
-      className={`${className} object-contain`}
-    />
-  );
-}
 
 type LibraryHeaderProps = {
   title: string;
-  libraryStorageLabel: string;
+  query: string;
+  visibleCount: number;
+  syncStatus?: SyncStatus;
   onOpenDashboard: () => void;
 };
 
 /**
- * Show the library page title and storage status link.
- * Opening Dashboard is delegated to the workspace navigation callback.
- * @param {LibraryHeaderProps} props - Display values and callbacks supplied by the owner.
- * @returns {React.ReactElement} Page title and storage status link.
+ * Pair the current result count with the page title and a link to storage details.
+ * @param {LibraryHeaderProps} props - Scope, matching count, durable sync outcome and dashboard navigation.
+ * @returns {React.ReactElement} Library title and current storage state.
  */
 export function LibraryHeader({
   title,
-  libraryStorageLabel,
+  query,
+  visibleCount,
+  syncStatus,
   onOpenDashboard,
 }: LibraryHeaderProps) {
+  const synced = syncStatus?.state === "synced";
+  const StatusIcon = synced ? Cloud : HardDrive;
   return (
-    <section className="flex flex-wrap items-center justify-between gap-3">
-      <div className="max-w-2xl">
-        <h1 className="font-['DM_Sans'] text-2xl font-bold tracking-[-0.04em] text-[#18261f]">
+    <header className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <h1
+          className="truncate text-2xl font-bold tracking-tight max-[369px]:text-xl"
+          title={title}
+        >
           {title}
         </h1>
+        <h2
+          aria-live="polite"
+          className="shrink-0 rounded-md bg-secondary px-2 py-1 text-xs font-semibold tabular-nums text-muted-foreground"
+        >
+          {query
+            ? `${visibleCount} matches`
+            : `${visibleCount} ${visibleCount === 1 ? "tab" : "tabs"}`}
+        </h2>
       </div>
       <Button
         variant="ghost"
+        size="sm"
         onClick={onOpenDashboard}
-        className="inline-flex shrink-0 items-center gap-2 rounded px-2 py-2 text-left text-xs text-[#596353] transition hover:text-[#e95224] active:scale-[0.98]"
+        className="gap-1 px-1 text-xs text-muted-foreground hover:text-foreground max-[369px]:px-0"
         title="Open dashboard"
       >
-        <BrandMark className="h-3.5 w-3.5 shrink-0" />
-        {libraryStorageLabel}
-        <ChevronRight className="h-3 w-3" />
+        <StatusIcon />
+        {synced
+          ? "Synced to server"
+          : syncStatus?.state === "pending" && !syncStatus.error
+            ? "Sync pending"
+            : "Stored locally"}
+        <ChevronRight className="hidden size-3.5 min-[370px]:block" />
       </Button>
-    </section>
+    </header>
   );
 }
 
-/** Search state and handlers for LibraryResultSummaryProps. */
-type LibraryResultSummarySearch = {
-  query: string;
-  visibleCount: number;
-  searchStatusCopy: string;
-};
-/** Workspace page state for LibraryResultSummaryProps. */
-type LibraryResultSummaryPage = {
-  isAllTabsPage: boolean;
-};
-/** Duplicate cleanup state for LibraryResultSummaryProps. */
-type LibraryResultSummaryCleanup = {
+type LibraryActionsProps = {
+  showCleanup: boolean;
   isQuickCleaning: boolean;
   onQuickClean: () => void;
   onAdvancedDedupe: () => void;
-};
-type LibraryResultSummaryProps = {
-  search: LibraryResultSummarySearch;
-  page: LibraryResultSummaryPage;
-  cleanup: LibraryResultSummaryCleanup;
+  onCreate: () => void;
 };
 
 /**
- * Show result counts and duplicate-cleanup actions.
- * @param {LibraryResultSummaryProps} props - Display values and callbacks supplied by the owner.
- * @returns {React.ReactElement} Result count and available workspace actions.
+ * Keep duplicate cleanup and collection creation together above the results.
+ * @param {LibraryActionsProps} props - Available actions and progress for the active library.
+ * @returns {React.ReactElement} Library commands, with cleanup hidden during search.
  */
-export function LibraryResultSummary({
-  search: { query, visibleCount, searchStatusCopy },
-  page: { isAllTabsPage },
-  cleanup: { isQuickCleaning, onQuickClean, onAdvancedDedupe },
-}: LibraryResultSummaryProps) {
+export function LibraryActions({
+  showCleanup,
+  isQuickCleaning,
+  onQuickClean,
+  onAdvancedDedupe,
+  onCreate,
+}: LibraryActionsProps) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          <h2 className="font-['DM_Sans'] text-sm font-semibold tracking-[-0.02em]">
-            {query ? `${visibleCount} matches` : `${visibleCount} tabs`}
-          </h2>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {query && (
-          <p className="hidden max-w-[250px] text-right text-sm leading-5 text-[#626a60] md:block">
-            {searchStatusCopy}
-          </p>
-        )}
-        {!query && visibleCount > 1 && isAllTabsPage && (
-          <>
-            <Button
-              variant="ghost"
-              onClick={onQuickClean}
-              disabled={isQuickCleaning}
-              className="rounded border border-[#d9d3c6] bg-[#fffdf8] px-2.5 py-1.5 text-sm text-[#596353] hover:border-[#e95224] hover:text-[#e95224] disabled:opacity-50"
-            >
+    <div className="flex items-center gap-1.5 sm:gap-2">
+      {showCleanup && (
+        <div className="flex items-center rounded-md border bg-card">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={onQuickClean}
+            disabled={isQuickCleaning}
+            className="w-8 px-0 sm:w-auto sm:px-2.5"
+            title="Quick clean · Archive exact duplicates"
+          >
+            <Sparkles className="size-3.5" />
+            <span className="max-sm:sr-only">
               {isQuickCleaning ? "Cleaning…" : "Quick clean"}
-            </Button>
-            <IconButton
-              label="Advanced deduplication"
-              onClick={onAdvancedDedupe}
-            >
-              <SlidersHorizontal />
-            </IconButton>
-          </>
-        )}
-      </div>
+            </span>
+          </Button>
+          <IconButton
+            className="size-8 rounded-l-none border-l"
+            label="Advanced deduplication"
+            onClick={onAdvancedDedupe}
+          >
+            <SlidersHorizontal />
+          </IconButton>
+        </div>
+      )}
+      <Button
+        size="sm"
+        title="New collection"
+        className="gap-1 px-2"
+        onClick={onCreate}
+      >
+        <Plus />{" "}
+        <span className="max-[370px]:sr-only">
+          New<span className="max-[475px]:sr-only"> collection</span>
+        </span>
+      </Button>
     </div>
   );
 }
@@ -153,48 +152,40 @@ export function LibraryViewControls({
   onViewChange,
 }: LibraryViewControlsProps) {
   return (
-    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-      <p className="flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-[#838980]">
-        <ContextHelp
-          title="Tab views and reordering"
-          side="bottom"
-          align="start"
-        >
-          Standard shows details, Compact shows only a favicon and title, and
-          Group board summarizes collections. Drag a row by its handle to change
-          its order within that collection.
-        </ContextHelp>
-      </p>
+    <div className="flex items-center gap-1">
       <div
-        className="flex overflow-hidden rounded-md border border-[#d9d3c6] bg-[#fffdf8]"
+        className="flex items-center gap-0.5 rounded-lg border bg-card p-0.5"
         role="group"
         aria-label="Tab view mode"
       >
-        <IconButton
-          onClick={() => onViewChange("groups")}
-          className={`p-2 ${tabView === "groups" ? "bg-[#edf2ea] text-[#36533a]" : "text-[#858980] hover:bg-[#f7f4ed]"}`}
-          label="Collection-group board view"
-          aria-pressed={tabView === "groups"}
-        >
-          <Boxes className="h-3.5 w-3.5" />
-        </IconButton>
-        <IconButton
-          onClick={() => onViewChange("standard")}
-          className={`border-l border-[#d9d3c6] p-2 ${tabView === "standard" ? "bg-[#edf2ea] text-[#36533a]" : "text-[#858980] hover:bg-[#f7f4ed]"}`}
-          label="Standard tab view"
-          aria-pressed={tabView === "standard"}
-        >
-          <LayoutList className="h-3.5 w-3.5" />
-        </IconButton>
-        <IconButton
-          onClick={() => onViewChange("compact")}
-          className={`border-l border-[#d9d3c6] p-2 ${tabView === "compact" ? "bg-[#edf2ea] text-[#36533a]" : "text-[#858980] hover:bg-[#f7f4ed]"}`}
-          label="Compact tab view"
-          aria-pressed={tabView === "compact"}
-        >
-          <Rows3 className="h-3.5 w-3.5" />
-        </IconButton>
+        {(
+          [
+            ["standard", "Standard tab view", "Standard", LayoutList],
+            ["compact", "Compact tab view", "Compact", Rows3],
+            ["groups", "Collection-group board view", "Board", Grid2X2],
+          ] as const
+        ).map(([view, label, text, Icon]) => (
+          <IconButton
+            key={view}
+            label={label}
+            onClick={() => onViewChange(view)}
+            aria-pressed={tabView === view}
+            className="h-8 w-auto gap-1.5 rounded-md px-2 text-[13px] aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground"
+          >
+            <Icon className="size-4" />
+            <span className="hidden xl:inline">{text}</span>
+          </IconButton>
+        ))}
       </div>
+      <ContextHelp
+        title="Tab views and reordering"
+        side="bottom"
+        align="start"
+        className="size-7 border-0 bg-transparent px-1 text-muted-foreground"
+      >
+        Standard shows tab details. Compact fits more tabs on screen. Board
+        groups favicons by collection. Drag a row by its handle to reorder it.
+      </ContextHelp>
     </div>
   );
 }
@@ -219,7 +210,7 @@ export function LibraryEmptyState({
   workspaceLabel,
 }: LibraryEmptyStateProps) {
   return (
-    <div className="border-t border-[#dcd7cc] bg-[#fffdf8] px-5 py-12 text-center">
+    <div className="rounded-lg border bg-card px-5 py-12 text-center">
       <Search className="mx-auto h-5 w-5 text-[#e95224]" />
       <p className="mt-3 text-base font-bold">
         {(isArchivePage || isHiddenPage) && !query

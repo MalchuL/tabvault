@@ -246,19 +246,19 @@ export default function Transfer() {
     <div className="min-h-dvh bg-[#f6f3ec] text-[#18261f]">
       <main className="mx-auto max-w-[1160px] px-5 py-6 sm:px-8">
         <section className="pb-5">
-          <h1 className="font-['DM_Sans'] text-2xl font-bold tracking-[-0.04em]">
+          <h1 className="text-2xl font-bold tracking-[-0.04em]">
             Import & Export
           </h1>
         </section>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <Card className="gap-0 rounded-none border-[#ded9cd] bg-[#fffdf8] p-5 shadow-[0_9px_25px_rgba(24,38,31,0.035)] sm:p-6">
+          <Card className="gap-0 rounded-lg bg-card p-5 shadow-none sm:p-6">
             <div className="flex items-start gap-3">
               <div className="rounded-md bg-[#edf2ea] p-2 text-[#638569]">
                 <ArrowDownToLine className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="mt-1 font-['DM_Sans'] text-[21px] font-bold tracking-[-0.045em]">
+                <h2 className="mt-1 text-[21px] font-bold tracking-[-0.045em]">
                   Export
                 </h2>
               </div>
@@ -304,13 +304,13 @@ export default function Transfer() {
             </div>
           </Card>
 
-          <Card className="gap-0 rounded-none border-[#ded9cd] bg-[#fffdf8] p-5 shadow-[0_9px_25px_rgba(24,38,31,0.035)] sm:p-6">
+          <Card className="gap-0 rounded-lg bg-card p-5 shadow-none sm:p-6">
             <div className="flex items-start gap-3">
               <div className="rounded-md bg-[#fff0ea] p-2 text-[#e95224]">
                 <ArrowUpFromLine className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="mt-1 font-['DM_Sans'] text-[21px] font-bold tracking-[-0.045em]">
+                <h2 className="mt-1 text-[21px] font-bold tracking-[-0.045em]">
                   Import
                 </h2>
               </div>
@@ -324,7 +324,7 @@ export default function Transfer() {
                   variant="ghost"
                   key={mode}
                   onClick={() => setImportMode(mode)}
-                  className={`flex-1 px-3 py-2 font-mono text-[9px] uppercase tracking-[0.08em] transition ${importMode === mode ? "bg-[#fff0ea] text-[#c84b26]" : "bg-[#f9f7f1] text-[#747970] hover:bg-[#fffdf8]"} disabled:cursor-not-allowed disabled:opacity-45`}
+                  className={`flex-1 px-3 py-2 text-xs font-medium tracking-[0.08em] transition ${importMode === mode ? "bg-[#fff0ea] text-[#c84b26]" : "bg-[#f9f7f1] text-[#747970] hover:bg-[#fffdf8]"} disabled:cursor-not-allowed disabled:opacity-45`}
                 >
                   {mode}
                 </Button>
@@ -359,7 +359,7 @@ export default function Transfer() {
           <section className="mt-5 border border-[#ded9cd] bg-[#fffdf8] p-5 sm:p-6">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-[#c84b26]" />
-              <p className="font-mono text-[9px] uppercase tracking-[0.13em] text-[#858980]">
+              <p className="text-xs font-medium tracking-[0.13em] text-[#858980]">
                 Validation report
               </p>
             </div>

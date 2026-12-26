@@ -13,8 +13,9 @@
           aria-label="Fast save from the current window"
           disabled
         >
-          <div class="popup-heading">
-            <img src="/icon-32.png" width="22" height="22" alt="" />
+          <div class="popup-heading navigation-surface">
+            <img src="/icon-32.png" width="28" height="28" alt="" />
+            <span class="popup-brand">TabVault</span>
             <h1>Save tabs</h1>
             <span id="tab-count">Loading tabs…</span>
             <nav class="popup-launchers" aria-label="TabVault tools">
@@ -54,122 +55,129 @@
               </button>
             </nav>
           </div>
-          <div class="popup-options">
-            <label for="destination">Save to</label>
-            <select id="destination">
-              <option value="session">New session</option>
-              <option value="picker">New collection or search…</option>
-              <option value="unassigned">Unassigned</option>
-            </select>
-            <button
-              id="add-current"
-              type="button"
-              aria-label="Add current tab without closing"
-              title="Add only the active tab to an existing collection and keep it open"
-              disabled
-            >
-              <span aria-hidden="true">+</span> Add current
-            </button>
+          <button
+            id="save-current"
+            type="button"
+            title="Save the active tab to Unassigned and keep it open"
+            disabled
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4zM9 10h6m-3-3v6"
+              />
+            </svg>
+            Save current tab to Unassigned
+          </button>
+          <div
+            class="popup-collection-save"
+            role="group"
+            aria-label="Save tabs from this window"
+            aria-describedby="capture-effect"
+          >
+            <div class="popup-destination">
+              <label for="destination">Save to</label>
+              <select id="destination">
+                <option value="session">New session</option>
+                <option value="picker">Choose collection…</option>
+              </select>
+            </div>
             <label
               class="close-option"
               title="Close the source tabs after they have been saved"
             >
               <input id="close-after-save" type="checkbox" checked />
-              Close tabs after saving
+              <span
+                >Close<span class="close-detail"> tabs after saving</span></span
+              >
             </label>
-          </div>
-          <div
-            class="popup-directions"
-            role="group"
-            aria-label="Save tabs from this window"
-            aria-describedby="capture-effect"
-          >
-            <button
-              type="button"
-              data-selection="left"
-              aria-label="Save left tabs"
-              aria-describedby="left-count"
-              title="Save the tabs before the active tab in this window"
-            >
-              <svg
-                class="direction-icon"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
+            <div class="popup-directions">
+              <button
+                type="button"
+                data-selection="left"
+                aria-label="Save left tabs"
+                aria-describedby="left-count"
+                title="Save the tabs before the active tab in this window"
               >
-                <path d="M20 12H4m7-7-7 7 7 7" />
-              </svg>
-              <span
-                id="left-count"
-                class="direction-count"
-                data-selection-count="left"
-                >0</span
+                <svg
+                  class="direction-icon"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M20 12H4m7-7-7 7 7 7" />
+                </svg>
+                <span
+                  id="left-count"
+                  class="direction-count"
+                  data-selection-count="left"
+                  >0</span
+                >
+              </button>
+              <button
+                type="button"
+                data-selection="all"
+                aria-label="Save all tabs in this window"
+                aria-describedby="all-count"
+                title="Save all tabs in this window, including the active tab"
               >
-            </button>
-            <button
-              type="button"
-              data-selection="all"
-              aria-label="Save all tabs in this window"
-              aria-describedby="all-count"
-              title="Save all tabs in this window, including the active tab"
-            >
-              <svg
-                class="direction-icon"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
+                <svg
+                  class="direction-icon"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M3 12h18M8 7l-5 5 5 5m8-10 5 5-5 5" />
+                </svg>
+                <span
+                  id="all-count"
+                  class="direction-count"
+                  data-selection-count="all"
+                  >0</span
+                >
+              </button>
+              <button
+                type="button"
+                data-selection="right"
+                aria-label="Save right tabs"
+                aria-describedby="right-count"
+                title="Save the tabs after the active tab in this window"
               >
-                <path d="M3 12h18M8 7l-5 5 5 5m8-10 5 5-5 5" />
-              </svg>
-              <span
-                id="all-count"
-                class="direction-count"
-                data-selection-count="all"
-                >0</span
+                <svg
+                  class="direction-icon"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M4 12h16m-7-7 7 7-7 7" />
+                </svg>
+                <span
+                  id="right-count"
+                  class="direction-count"
+                  data-selection-count="right"
+                  >0</span
+                >
+              </button>
+              <button
+                id="use-chrome-selection"
+                type="button"
+                data-selection="chrome"
+                aria-label="Save selected tabs in Chrome"
+                aria-describedby="chrome-count"
+                title="Save the tabs highlighted in Chrome’s tab strip, or the active tab if none are highlighted"
               >
-            </button>
-            <button
-              type="button"
-              data-selection="right"
-              aria-label="Save right tabs"
-              aria-describedby="right-count"
-              title="Save the tabs after the active tab in this window"
-            >
-              <svg
-                class="direction-icon"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path d="M4 12h16m-7-7 7 7-7 7" />
-              </svg>
-              <span
-                id="right-count"
-                class="direction-count"
-                data-selection-count="right"
-                >0</span
-              >
-            </button>
-            <button
-              id="use-chrome-selection"
-              type="button"
-              data-selection="chrome"
-              aria-label="Save selected tabs in Chrome"
-              aria-describedby="chrome-count"
-              title="Save the tabs highlighted in Chrome’s tab strip, or the active tab if none are highlighted"
-            >
-              <svg
-                class="direction-icon"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <rect x="3" y="3" width="15" height="15" rx="3" />
-                <path d="m7 10 2.5 2.5L14 8m7 0v11a2 2 0 0 1-2 2H8" />
-              </svg>
-              <span
-                id="chrome-count"
-                class="direction-count"
-                data-selection-count="chrome"
-                >0</span
-              >
-            </button>
+                <svg
+                  class="direction-icon"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="3" width="15" height="15" rx="3" />
+                  <path d="m7 10 2.5 2.5L14 8m7 0v11a2 2 0 0 1-2 2H8" />
+                </svg>
+                <span
+                  id="chrome-count"
+                  class="direction-count"
+                  data-selection-count="chrome"
+                  >0</span
+                >
+              </button>
+            </div>
           </div>
           <span id="capture-effect" class="sr-only"></span>
         </fieldset>

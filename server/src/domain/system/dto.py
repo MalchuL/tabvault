@@ -33,10 +33,11 @@ class CapabilitiesDTO(BaseModel):
 
 
 class HealthDTO(BaseModel):
-    """Server, schema, storage, and vector health."""
+    """Server health and the current library generation used for sync checks."""
 
     status: Literal["ok"]
     version: str
     schema_version: Literal[5]
+    generation: str
     storage: StorageCountsDTO
     model_config = model_config()

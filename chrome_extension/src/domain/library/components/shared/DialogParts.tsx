@@ -26,10 +26,8 @@ export function DialogHeading({
 }) {
   return (
     <DialogHeader className="pr-8 text-left">
-      <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#858980]">
-        {eyebrow}
-      </p>
-      <DialogTitle className="font-['DM_Sans'] text-[20px] font-bold tracking-[-0.045em]">
+      <p className="text-xs font-medium text-muted-foreground">{eyebrow}</p>
+      <DialogTitle className="text-[20px] font-bold tracking-[-0.045em]">
         {title}
       </DialogTitle>
     </DialogHeader>
@@ -58,13 +56,13 @@ export function DialogActions({
       <Button
         variant="ghost"
         onClick={onCancel}
-        className="px-3 py-2 text-[11px] font-bold text-[#72776f]"
+        className="px-3 text-sm text-muted-foreground"
       >
         Cancel
       </Button>
       <Button
         onClick={onConfirm}
-        className="inline-flex items-center gap-1.5 rounded-md bg-[#e95224] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#d94a1e]"
+        className="gap-1.5 px-3 text-sm font-semibold"
       >
         {icon && <Save className="h-3.5 w-3.5" />}
         {confirmLabel}
@@ -101,12 +99,12 @@ export function ConfirmDeleteDialog({
       <DialogContent
         aria-labelledby={undefined}
         aria-label={ariaLabel}
-        className="max-w-sm gap-0 rounded-none border-[#e3b7a7] bg-[#fffdf8] p-5 shadow-[0_24px_70px_rgba(24,38,31,0.25)]"
+        className="max-w-sm gap-0 rounded-lg border-[#e3b7a7] bg-[#fffdf8] p-5 shadow-[0_24px_70px_rgba(24,38,31,0.25)]"
       >
-        <p className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.14em] text-[#c84b26]">
+        <p className="flex items-center gap-2 text-xs font-semibold text-destructive">
           <Trash2 className="h-3.5 w-3.5" /> {eyebrow}
         </p>
-        <DialogTitle className="mt-2 font-['DM_Sans'] text-[22px] font-bold tracking-[-0.05em]">
+        <DialogTitle className="mt-2 text-[22px] font-bold tracking-[-0.05em]">
           {title}
         </DialogTitle>
         <DialogDescription className="mt-3 text-[12px] leading-5 text-[#687067]">
@@ -116,14 +114,14 @@ export function ConfirmDeleteDialog({
           <Button
             variant="ghost"
             onClick={onClose}
-            className="px-3 py-2 text-[11px] font-bold text-[#72776f] hover:text-[#18261f]"
+            className="px-3 text-sm text-muted-foreground hover:text-[#18261f]"
           >
             Cancel
           </Button>
           <Button
             variant="destructive"
             onClick={onConfirm}
-            className="rounded-md bg-[#c84b26] px-3 py-2 text-[11px] font-bold text-white hover:bg-[#ae3b1d]"
+            className="px-3 text-sm font-semibold"
           >
             {confirmLabel}
           </Button>
@@ -150,7 +148,7 @@ export function Field({
 }) {
   return (
     <Label className={className}>
-      <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#858980]">
+      <span className="text-[13px] font-medium text-muted-foreground">
         {label}
       </span>
       {children}

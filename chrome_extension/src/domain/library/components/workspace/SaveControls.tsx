@@ -12,11 +12,21 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import type { SaveTabsRequest, SaveTabsResult } from "@/extension/tab-capture";
+import {
+  capturableTabs,
+  type SaveTabsRequest,
+  type SaveTabsResult,
+} from "@/extension/tab-capture";
 import { useLibrary } from "../../library-context";
+import { UNASSIGNED_QUICK_SAVE } from "../../operations";
 import { isShortcutMatch } from "../../shortcuts";
 import { CollectionColorPicker } from "../collections/CollectionColorPicker";
 import { CollectionChoices, SaveCollectionMenu } from "./SaveCollectionMenu";
+
+export type SaveDialogOptions = {
+  closeAfterSave: boolean;
+  collectionsOnly: boolean;
+};
 
 type SaveControlsProps = {
   tabs: chrome.tabs.Tab[];
@@ -24,8 +34,7 @@ type SaveControlsProps = {
   name?: string;
   color?: string;
   scope?: "window" | "group" | "selection" | "tab";
-  openInitially?: boolean;
-  closeInitially?: boolean;
+  initialDialog?: SaveDialogOptions;
 };
 
 type SaveDestination = Exclude<
@@ -40,19 +49,12 @@ type SplitCollection = Extract<
 
 type SaveDraft = {
   tabs: chrome.tabs.Tab[];
-  kind: SaveDestination["kind"];
+  kind: SaveDestination["kind"] | "unassigned";
   name: string;
   color?: string;
   groupId?: string | null;
   closeAfterSave: boolean;
 };
-
-/** Identify source tabs the capture worker can save. @param {chrome.tabs.Tab} tab - Live browser tab. @returns {boolean} Whether the tab has an ID and HTTP(S) URL. */
-function isEligible(
-  tab: chrome.tabs.Tab
-): tab is chrome.tabs.Tab & { id: number; url: string } {
-  return typeof tab.id === "number" && /^https?:\/\//i.test(tab.url ?? "");
-}
 
 /** Prepare a new save dialog for the exact scope at the time it opens. @param {SaveControlsProps} scope - Selection and default collection details. @returns {SaveDraft} Initial destination and close preference. */
 function createDraft(scope: SaveControlsProps): SaveDraft {
@@ -66,10 +68,14 @@ function createDraft(scope: SaveControlsProps): SaveDraft {
   );
   return {
     tabs: scope.tabs,
-    kind: "new",
+    kind:
+      !scope.initialDialog?.collectionsOnly &&
+      capturableTabs(scope.tabs).length === 1
+        ? "unassigned"
+        : "new",
     name: scope.name?.trim() || group?.title?.trim() || `Window ${timestamp}`,
     color: scope.color ?? group?.color,
-    closeAfterSave: Boolean(scope.closeInitially),
+    closeAfterSave: scope.initialDialog?.closeAfterSave ?? false,
   };
 }
 
@@ -79,7 +85,7 @@ function splitCollections(
   groups: chrome.tabGroups.TabGroup[]
 ): SplitCollection[] {
   const collections = new Map<string, SplitCollection>();
-  for (const tab of draft.tabs.filter(isEligible)) {
+  for (const tab of capturableTabs(draft.tabs)) {
     const key = `${tab.windowId}:${tab.groupId}`;
     const existing = collections.get(key);
     if (existing) {
@@ -162,8 +168,7 @@ export function SaveControls({
   name,
   color,
   scope,
-  openInitially,
-  closeInitially,
+  initialDialog,
 }: SaveControlsProps) {
   const label = scope
     ? {
@@ -175,8 +180,8 @@ export function SaveControls({
     : "Save tabs";
   const { vault } = useLibrary();
   const [draft, setDraft] = useState<SaveDraft | null>(() =>
-    openInitially
-      ? createDraft({ tabs, groups, name, color, closeInitially })
+    initialDialog
+      ? createDraft({ tabs, groups, name, color, initialDialog })
       : null
   );
   const [saving, setSaving] = useState(false);
@@ -185,15 +190,14 @@ export function SaveControls({
   const trigger = useRef<HTMLButtonElement>(null);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const fieldId = useId();
-  const eligible = (draft?.tabs ?? tabs).filter(isEligible);
+  const eligible = capturableTabs(draft?.tabs ?? tabs);
   const skipped = (draft?.tabs ?? tabs).length - eligible.length;
   const split = draft ? splitCollections(draft, groups) : [];
 
   /** Count matching source URLs, including records in other collections. @param {chrome.tabs.Tab[]} source - Exact source scope. @returns {number} Source tabs already present in the library. */
   const duplicateCount = (source: chrome.tabs.Tab[]) => {
     const storedUrls = new Set(vault.library.tabs.map(tab => tab.content.url));
-    return source.filter(isEligible).filter(tab => storedUrls.has(tab.url))
-      .length;
+    return capturableTabs(source).filter(tab => storedUrls.has(tab.url)).length;
   };
   const duplicates = draft ? duplicateCount(draft.tabs) : 0;
 
@@ -228,10 +232,12 @@ export function SaveControls({
     }
   }
 
-  /** Start a dialog or apply a quick destination with the source tabs left open. @param {ExistingDestination | undefined} destination - Quick choice, or undefined to name a new collection. @returns {void} Opens a dialog when details or confirmation are needed. */
-  function chooseDestination(destination?: ExistingDestination) {
+  /** Start a dialog or apply a quick destination with the source tabs left open. @param {ExistingDestination | { kind: "new" } | undefined} destination - Explicit menu choice, or undefined to use the default for this scope. @returns {void} Opens a dialog when details or confirmation are needed. */
+  function chooseDestination(
+    destination?: ExistingDestination | { kind: "new" }
+  ) {
     const next = createDraft({ tabs, groups, name, color });
-    if (destination && !duplicateCount(tabs)) {
+    if (destination?.kind === "existing" && !duplicateCount(tabs)) {
       void save(next, destination);
     } else {
       setError("");
@@ -240,13 +246,15 @@ export function SaveControls({
   }
 
   const destination: SaveDestination | undefined =
-    draft?.kind === "new" && draft.name.trim()
-      ? { kind: "new", name: draft.name.trim(), color: draft.color }
-      : draft?.kind === "existing" && draft.groupId !== undefined
-        ? { kind: "existing", groupId: draft.groupId }
-        : draft?.kind === "split" && split.length > 1
-          ? { kind: "split", groups: split }
-          : undefined;
+    draft?.kind === "unassigned"
+      ? UNASSIGNED_QUICK_SAVE
+      : draft?.kind === "new" && draft.name.trim()
+        ? { kind: "new", name: draft.name.trim(), color: draft.color }
+        : draft?.kind === "existing" && draft.groupId !== undefined
+          ? { kind: "existing", groupId: draft.groupId }
+          : draft?.kind === "split" && split.length > 1
+            ? { kind: "split", groups: split }
+            : undefined;
 
   return (
     <div
@@ -271,7 +279,7 @@ export function SaveControls({
           variant="ghost"
           aria-label={label}
           title={label}
-          disabled={saving || !tabs.some(isEligible)}
+          disabled={saving || !eligible.length}
           onClick={() => {
             if (scope === "window")
               void save({ tabs, closeAfterSave: false }, { kind: "window" });
@@ -283,10 +291,13 @@ export function SaveControls({
       )}
       <SaveCollectionMenu
         triggerRef={menuTrigger}
-        disabled={saving || !tabs.some(isEligible)}
+        disabled={saving || !eligible.length}
+        singleTab={eligible.length === 1}
         onChoose={groupId =>
           chooseDestination(
-            groupId === undefined ? undefined : { kind: "existing", groupId }
+            groupId === undefined
+              ? { kind: "new" }
+              : { kind: "existing", groupId }
           )
         }
       />
@@ -323,6 +334,9 @@ export function SaveControls({
                   })
                 }
               >
+                {!initialDialog?.collectionsOnly && eligible.length === 1 && (
+                  <option value="unassigned">Unassigned</option>
+                )}
                 <option value="new">New collection</option>
                 <option value="existing">Existing collection</option>
                 {split.length > 1 && (
@@ -350,6 +364,7 @@ export function SaveControls({
               )}
               {draft.kind === "existing" && (
                 <CollectionChoices
+                  includeUnassigned={!initialDialog?.collectionsOnly}
                   selected={draft.groupId}
                   onChoose={groupId => setDraft({ ...draft, groupId })}
                 />

@@ -589,6 +589,10 @@ test("saves a Chrome group as a new collection and keeps the browser tab open", 
     .click();
   const dialog = page.getByRole("dialog");
   await expect(
+    dialog.getByLabel("Destination").locator("option:checked")
+  ).toHaveText("Unassigned");
+  await dialog.getByLabel("Destination").selectOption("new");
+  await expect(
     dialog.getByRole("textbox", { name: "Collection name" })
   ).toHaveValue("Writing");
   await expect(
@@ -835,6 +839,11 @@ test("expires the Undo action even while the notification is hovered", async ({
   await dialog.getByRole("button", { name: "Save and close tabs" }).click();
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await undo.hover();
+  const { library } = await savedState(page);
+  expect(library.vaultGroups).toEqual(schemaV5Vault.library.vaultGroups);
+  expect(
+    library.tabs.find(tab => tab.content.title === "Alpha article")?.placement
+  ).toEqual({ groupId: null, position: 0 });
   await page.clock.fastForward(10_001);
   await expect(undo).toHaveCount(0);
   expect(await page.evaluate(() => openTabsFixture.removed)).toEqual([11]);
@@ -849,6 +858,14 @@ test("quick-saves an individual tab as unassigned without closing it", async ({
     has: page.getByRole("button", { name: "Switch to Alpha article" }),
   });
   await row.getByRole("button", { name: "Save to…", exact: true }).click();
+  await expect(page.getByRole("menuitem").first()).toHaveText("Unassigned");
+  await page.getByRole("menuitem", { name: "New collection…" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByLabel("Destination").locator("option:checked")
+  ).toHaveText("New collection");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await row.getByRole("button", { name: "Save to…", exact: true }).click();
   await page.getByRole("menuitem", { name: "Unassigned", exact: true }).click();
   await expect(page.getByText("Saved 1 tab", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -859,6 +876,95 @@ test("quick-saves an individual tab as unassigned without closing it", async ({
     )?.placement.groupId
   ).toBeNull();
   expect(await page.evaluate(() => openTabsFixture.removed)).toEqual([]);
+});
+
+test("range saves use the chosen collection even for one eligible tab", async ({
+  page,
+}) => {
+  await openTabs(page);
+  const destination = page.getByLabel("Save to", { exact: true });
+  const all = page.getByRole("button", {
+    name: "Save all tabs in this window",
+  });
+  await page.getByLabel("Close tabs after saving").uncheck();
+  await expect(destination.locator("option:checked")).toHaveText("New session");
+  await all.click();
+  await expect(page.getByText("2 saved, 0 closed. 1 skipped.")).toBeVisible();
+  const batch = await savedState(page);
+  const [session] = batch.library.vaultGroups.filter(
+    group =>
+      !schemaV5Vault.library.vaultGroups.some(
+        original => original.id === group.id
+      )
+  );
+  expect(session.details.category).toBe("session");
+  expect(
+    batch.library.tabs
+      .filter(tab => tab.placement.groupId === session.id)
+      .map(tab => tab.content.title)
+      .sort()
+  ).toEqual(["Alpha article", "Beta article"]);
+
+  await page.evaluate(() =>
+    openTabsFixture.updateTab(12, { url: "chrome://extensions/" })
+  );
+  await all.click();
+  await expect(page.getByText("1 saved, 0 closed. 2 skipped.")).toBeVisible();
+  const single = await savedState(page);
+  const created = single.library.vaultGroups.find(
+    group =>
+      !batch.library.vaultGroups.some(previous => previous.id === group.id)
+  );
+  expect(created?.details.category).toBe("session");
+  expect(
+    single.library.tabs
+      .filter(tab => tab.placement.groupId === created?.id)
+      .map(tab => tab.content.title)
+  ).toEqual(["Alpha article"]);
+  await destination.selectOption("group:research");
+  await page.getByLabel("Close tabs after saving").check();
+  const current = page.getByRole("button", {
+    name: "Save current tab to Unassigned",
+  });
+  await current.click();
+  await expect(page.getByText("Saved to Unassigned.")).toBeVisible();
+  const fixed = await savedState(page);
+  expect(
+    fixed.library.tabs.find(
+      tab =>
+        tab.content.title === "Alpha article" && tab.placement.groupId === null
+    )?.placement.position
+  ).toBe(0);
+  expect(fixed.library.vaultGroups).toEqual(single.library.vaultGroups);
+  expect(await page.evaluate(() => openTabsFixture.removed)).toEqual([]);
+  await expect(destination).toHaveValue("group:research");
+  await all.click();
+  await expect(page.getByText("1 saved, 1 closed. 2 skipped.")).toBeVisible();
+  const chosen = await savedState(page);
+  expect(
+    chosen.library.tabs.some(
+      tab =>
+        tab.content.title === "Alpha article" &&
+        tab.placement.groupId === "research"
+    )
+  ).toBe(true);
+  await expect(current).toBeDisabled();
+});
+
+test("the current window can still be renamed in a narrow popup", async ({
+  page,
+}) => {
+  await openTabs(page);
+  await page.setViewportSize({ width: 320, height: 500 });
+  const rename = page
+    .getByRole("heading", { name: /^Current window/ })
+    .getByRole("button", { name: "Rename [unnamed window 1]" });
+  await expect(rename).toBeVisible();
+  expect((await rename.boundingBox())!.width).toBeGreaterThan(30);
+  await rename.click();
+  await expect(
+    page.getByRole("textbox", { name: "Window name" })
+  ).toBeFocused();
 });
 
 test("window names are prefilled and save on click-away or Tab in both views", async ({
@@ -878,7 +984,8 @@ test("window names are prefilled and save on click-away or Tab in both views", a
           "tabvault.openWindowName.1"
         ]
     );
-  await page.getByText("[Unnamed window 1]", { exact: true }).click();
+  await expect(currentName.locator("svg")).toBeVisible();
+  await currentName.click();
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("");
   await expect(field).toHaveAttribute("placeholder", "[Unnamed window 1]");
@@ -896,6 +1003,12 @@ test("window names are prefilled and save on click-away or Tab in both views", a
   await projectName.press("Space");
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("Project desk");
+  expect(
+    await field.evaluate((input: HTMLInputElement) => [
+      input.selectionStart,
+      input.selectionEnd,
+    ])
+  ).toEqual([0, "Project desk".length]);
   await field.fill("Discard this edit");
   await field.press("Escape");
   await expect(projectName).toBeFocused();
@@ -914,6 +1027,15 @@ test("window names are prefilled and save on click-away or Tab in both views", a
   await expect(
     page.getByRole("button", { name: "Rename reading" })
   ).toBeVisible();
+  expect(await page.evaluate(() => openTabsFixture.focusedWindows)).toEqual([]);
+  await page
+    .getByRole("heading", { name: /^Reading/ })
+    .getByRole("button", { name: "Focus reading" })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => openTabsFixture.focusedWindows))
+    .toEqual([2]);
+  await expect(field).toHaveCount(0);
   await projectName.press("Enter");
   await expect(field).toHaveValue("Project desk");
   await field.fill("  ");
@@ -1015,12 +1137,8 @@ test("compact window cards keep their footer directly below their own tabs", asy
   const footer = blocks.locator("footer").filter({
     has: page.getByRole("button", { name: "New tab in [unnamed window 1]" }),
   });
-  for (const name of [
-    "Focus [unnamed window 1]",
-    "Save window",
-    "Save to…",
-    "Close [unnamed window 1]",
-  ]) {
+  await expect(footer.getByRole("button", { name: /^Focus / })).toHaveCount(0);
+  for (const name of ["Save window", "Save to…", "Close [unnamed window 1]"]) {
     await page.keyboard.press("Tab");
     await expect(
       footer.getByRole("button", { name, exact: true })

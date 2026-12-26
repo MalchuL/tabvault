@@ -56,7 +56,7 @@ export function SortableTabRow({
       data-tab-id={tab.id}
       data-dragging={isDragging ? "true" : "false"}
       onMouseEnter={navigation.onActive}
-      className={`group flex flex-wrap items-center gap-3 border-b border-[#dfdbd0] px-3 py-3 sm:flex-nowrap ${compact ? "sm:h-[45px] sm:py-0" : "min-h-24"} ${isDragging ? "opacity-0" : ""} ${navigation.active ? "bg-[#fff7f1]" : "hover:bg-[#fffdf8]"}`}
+      className={`group flex flex-wrap items-center gap-2 border-b px-2 py-3 sm:flex-nowrap sm:gap-3 sm:px-3 ${compact ? "sm:h-[45px] sm:py-0" : "min-h-24"} ${isDragging ? "opacity-0" : ""} ${navigation.active ? "bg-[#fff7f1]" : "hover:bg-[#f6f4ec]"}`}
     >
       <Button
         ref={handleRef}
@@ -64,7 +64,7 @@ export function SortableTabRow({
         variant="ghost"
         aria-label={`Reorder ${tab.content.title}`}
         data-testid={`tab-drag-handle-${tab.id}`}
-        className="touch-none cursor-grab"
+        className="touch-none cursor-grab text-muted-foreground"
       >
         <GripVertical className="h-4 w-4" />
       </Button>
@@ -96,7 +96,7 @@ export function SortableTabRow({
         )}
       </div>
       <div
-        className={`flex w-full items-center justify-end gap-3 sm:w-auto ${tab.annotations.tags.length ? "sm:max-w-[60%] sm:shrink-0" : ""}`}
+        className={`flex w-full items-center justify-end gap-1 sm:w-auto sm:gap-2 ${tab.annotations.tags.length ? "sm:max-w-[60%] sm:shrink-0" : ""}`}
       >
         {tab.annotations.tags.length > 0 && (
           <div
@@ -106,7 +106,7 @@ export function SortableTabRow({
             {tab.annotations.tags.map(tag => (
               <Badge
                 key={tag}
-                className="min-w-0 px-1.5 py-0 text-[10px] leading-4"
+                className="min-w-0 rounded px-1.5 py-0 text-[11px] leading-4"
               >
                 <button
                   type="button"

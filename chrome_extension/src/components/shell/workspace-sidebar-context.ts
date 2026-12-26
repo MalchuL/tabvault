@@ -1,5 +1,4 @@
 import { createContext, useContext, useEffect, useRef } from "react";
-import type { StorageMode } from "@/domain/server/browserStorage";
 
 /** Session flag that opens the tag manager after navigating back to All Tabs. */
 export const LIBRARY_OPEN_TAGS_FLAG = "tabvault-open-tags";
@@ -12,21 +11,13 @@ type LibrarySidebarBridgeCounts = {
   hiddenCount: number;
   tagCount: number;
 };
-/** Storage and server connection state for LibrarySidebarBridge. */
-type LibrarySidebarBridgeConnection = {
-  storageMode: StorageMode;
-  serverOnline: boolean;
-  isRefreshing: boolean;
-};
 /** Interaction handlers for LibrarySidebarBridge. */
 type LibrarySidebarBridgeActions = {
   onResetSearch: () => void;
   onOpenTags: () => void;
-  onRefreshLibrary: () => void;
 };
 export type LibrarySidebarBridge = {
   counts: LibrarySidebarBridgeCounts;
-  connection: LibrarySidebarBridgeConnection;
   actions: LibrarySidebarBridgeActions;
 };
 
@@ -57,15 +48,9 @@ export function useRegisterLibrarySidebar(bridge: LibrarySidebarBridge) {
         hiddenCount: bridge.counts.hiddenCount,
         tagCount: bridge.counts.tagCount,
       },
-      connection: {
-        storageMode: bridge.connection.storageMode,
-        serverOnline: bridge.connection.serverOnline,
-        isRefreshing: bridge.connection.isRefreshing,
-      },
       actions: {
         onResetSearch: () => bridgeRef.current.actions.onResetSearch(),
         onOpenTags: () => bridgeRef.current.actions.onOpenTags(),
-        onRefreshLibrary: () => bridgeRef.current.actions.onRefreshLibrary(),
       },
     });
   }, [
@@ -74,9 +59,6 @@ export function useRegisterLibrarySidebar(bridge: LibrarySidebarBridge) {
     bridge.counts.archivedCount,
     bridge.counts.hiddenCount,
     bridge.counts.tagCount,
-    bridge.connection.storageMode,
-    bridge.connection.serverOnline,
-    bridge.connection.isRefreshing,
   ]);
   useEffect(() => {
     if (!context) return;

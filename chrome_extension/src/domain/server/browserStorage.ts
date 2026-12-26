@@ -21,9 +21,43 @@ export type SyncStatus = {
   localSavedAt: number;
   serverSyncedAt?: number;
   error?: string;
+  requiresCheck?: boolean;
 };
 
 export type StorageMode = "local" | "backend";
+
+export type ConnectionSettings = {
+  mode: StorageMode;
+  url: string;
+  key: string;
+};
+
+/**
+ * Read the active connection independently of any draft in Settings.
+ * @param {ConnectionSettings | undefined} expected - Server confirmed by the user for a replacement or recovery.
+ * @returns {Promise<ConnectionSettings>} Saved mode, normalized endpoint and credential.
+ * @throws {Error} Another window changed the confirmed server or disabled sync.
+ */
+export async function readConnectionSettings(
+  expected?: ConnectionSettings
+): Promise<ConnectionSettings> {
+  const [mode, url, key] = await Promise.all([
+    readStorageMode(),
+    readLocalServerUrl(),
+    readApiKey(),
+  ]);
+  if (
+    expected &&
+    (mode !== "backend" ||
+      mode !== expected.mode ||
+      url !== expected.url ||
+      key !== expected.key)
+  )
+    throw new Error(
+      "Connection settings changed. Reload Settings and check the server before continuing."
+    );
+  return { mode, url, key };
+}
 
 export type BrowserVaultInspection =
   | { status: "empty" }

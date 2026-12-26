@@ -18,9 +18,11 @@ export function CollectionDropShelf({ groups }: { groups: VaultGroup[] }) {
   return (
     <div
       data-testid="collection-drop-shelf"
-      className="flex flex-wrap items-center gap-1.5 border-b border-[#dfdbd0] bg-[#f9f7f1] px-3 py-1.5"
+      className="thin-scrollbar flex items-center gap-1.5 overflow-x-auto pt-2"
     >
-      <span className="text-xs text-[#626a60]">Drag tabs to move:</span>
+      <span className="shrink-0 text-xs text-muted-foreground">
+        Drag tabs to
+      </span>
       {manualGroups.map(group => (
         <CollectionDropChip key={group.id} group={group} />
       ))}
@@ -47,14 +49,14 @@ function CollectionDropChip({ group }: { group: VaultGroup }) {
       ref={ref}
       data-testid={`collection-drop-${group.id}`}
       data-drop-active={isDropTarget ? "true" : "false"}
-      className={`flex items-center gap-1.5 rounded border px-1.5 py-0.5 text-xs transition ${isDropTarget ? "border-[#e95224] bg-[#fff0ea] text-[#c84b26]" : "border-[#d9d3c6] bg-[#fffdf8] text-[#596353]"}`}
+      className={`flex max-w-[65%] shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition ${isDropTarget ? "border-[#e95224] bg-[#fff0ea] text-[#c84b26]" : "border-[#d9d3c6] bg-[#fffdf8] text-[#596353]"}`}
       aria-label={`Drop a tab into ${group.details.name}`}
     >
       <span
         className="h-1.5 w-1.5 rounded-full"
         style={{ backgroundColor: categoryColor(group.details.category) }}
       />
-      {group.details.name}
+      <span className="truncate">{group.details.name}</span>
     </div>
   );
 }

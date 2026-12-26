@@ -1,9 +1,13 @@
 import { createRoot } from "react-dom/client";
+import { SyncNotice } from "@/components/shared/SyncNotice";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { emptyBrowserVault } from "@/domain/library/codec";
 import OpenTabsView from "@/domain/library/components/workspace/OpenTabsView";
-import { SaveControls } from "@/domain/library/components/workspace/SaveControls";
+import {
+  SaveControls,
+  type SaveDialogOptions,
+} from "@/domain/library/components/workspace/SaveControls";
 import { LibraryProvider } from "@/domain/library/LibraryProvider";
 import { readBrowserVault } from "@/domain/server/browserStorage";
 import { initializePopup } from "./popup";
@@ -38,27 +42,36 @@ async function mountPopup() {
    * Render the live list and optionally open a fresh dialog for a toolbar request.
    * @param {chrome.tabs.Tab[] | undefined} tabs - Snapshot selected by the toolbar or shortcut.
    * @param {chrome.tabGroups.TabGroup[] | undefined} groups - Browser group metadata at opening.
-   * @param {boolean | undefined} close - Initial close choice for the dialog.
+   * @param {SaveDialogOptions | undefined} options - Destinations and close preference for this gesture.
    * @returns {void} Schedules a React render.
    */
   function render(
     tabs?: chrome.tabs.Tab[],
     groups?: chrome.tabGroups.TabGroup[],
-    close?: boolean
+    options?: SaveDialogOptions
   ) {
     root.render(
       <LibraryProvider initialVault={initialVault} autoSync={false}>
         <TooltipProvider disableHoverableContent>
+          <SyncNotice compact>
+            <a
+              className="font-semibold underline underline-offset-2"
+              href="index.html?view=tab#/settings"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Sync settings
+            </a>
+          </SyncNotice>
           <OpenTabsView />
           <Toaster position="bottom-right" richColors />
-          {tabs && groups && (
+          {tabs && groups && options && (
             <div hidden>
               <SaveControls
                 key={++requestId}
                 tabs={tabs}
                 groups={groups}
-                openInitially
-                closeInitially={close}
+                initialDialog={options}
               />
             </div>
           )}

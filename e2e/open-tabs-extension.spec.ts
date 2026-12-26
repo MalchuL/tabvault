@@ -276,7 +276,7 @@ test("the built toolbar popup lists every window, saves collections and undoes c
       });
     await native.screenshot(process.env.TABVAULT_POPUP_SCREENSHOT);
     await native.click('[aria-label="Switch to Block view"]');
-    await native.click(".open-tab-card h2 button", "[Unnamed window 1]");
+    await native.click('h2 button[aria-label="Rename [unnamed window 1]"]');
     await expect
       .poll(() =>
         native.evaluate("document.activeElement?.getAttribute('aria-label')")
@@ -313,6 +313,25 @@ test("the built toolbar popup lists every window, saves collections and undoes c
         (await chrome.tabs.query({})).map(tab => tab.id).sort()
       );
     const nativeTabIds = await getTabIds();
+    await native.click("#save-current");
+    await expect
+      .poll(() =>
+        native.evaluate("document.querySelector('#result').textContent")
+      )
+      .toBe("Saved to Unassigned.");
+    const activeSave = await worker.evaluate(
+      async () =>
+        (await chrome.storage.local.get("tabvault-v3"))[
+          "tabvault-v3"
+        ] as PersistedVault
+    );
+    expect(activeSave.library.vaultGroups).toHaveLength(0);
+    expect(activeSave.library.tabs).toMatchObject([
+      {
+        content: { url: `${source}/notes/release-planning` },
+        placement: { groupId: null, position: 0 },
+      },
+    ]);
     await native.evaluate(`(() => {
       const destination = document.querySelector("#destination");
       destination.value = "picker";
@@ -387,7 +406,9 @@ test("the built toolbar popup lists every window, saves collections and undoes c
       .filter({ has: workspace.getByRole("heading", { name: /^Research/ }) })
       .getByRole("button", { name: "Save group", exact: true })
       .click();
-    await expect(dialog.getByLabel("Collection name")).toHaveValue("Research");
+    await expect(
+      dialog.getByLabel("Destination").locator("option:checked")
+    ).toHaveText("Unassigned");
     await dialog
       .getByLabel("Destination", { exact: true })
       .selectOption("existing");
@@ -415,6 +436,7 @@ test("the built toolbar popup lists every window, saves collections and undoes c
     const [{ id: groupId }] = vault.library.vaultGroups;
     expect(
       vault.library.tabs
+        .filter(tab => tab.placement.groupId !== null)
         .sort((a, b) => a.placement.position - b.placement.position)
         .map(tab => [tab.content.url, tab.placement.groupId])
     ).toEqual([
@@ -454,7 +476,7 @@ test("the built toolbar popup lists every window, saves collections and undoes c
 });
 
 for (const state of ["normal", "minimized"] as const) {
-  test(`Focus brings a ${state} window forward with its active tab`, async ({
+  test(`clicking the window name brings a ${state} window forward with its active tab`, async ({
     launchOptions,
   }) => {
     const context = await launchExtension(launchOptions.args);
@@ -492,7 +514,7 @@ for (const state of ["normal", "minimized"] as const) {
         }, id);
       await expect.poll(target).toEqual({ state, focused: false, tabId });
       const popup = await connectPopup(source, popupUrl);
-      const selector = '[aria-label="Focus [unnamed window 2]"]';
+      const selector = 'h2 button[aria-label="Focus [unnamed window 2]"]';
       await expect
         .poll(() =>
           popup.evaluate(
@@ -511,6 +533,222 @@ for (const state of ["normal", "minimized"] as const) {
           async () => (await chrome.windows.getLastFocused()).id
         )
       ).toBe(id);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+for (const layout of ["List", "Block"] as const) {
+  test(`dragging a tab in ${layout} moves the live tab within and between windows and Chrome groups`, async ({
+    launchOptions,
+  }) => {
+    const context = await launchExtension(launchOptions.args);
+    try {
+      const worker =
+        context.serviceWorkers()[0] ??
+        (await context.waitForEvent("serviceworker"));
+      const cdp = await context.newCDPSession(context.pages()[0]);
+      const { popupUrl, origin, other, a, b, c, group } = await worker.evaluate(
+        async () => {
+          const [initial] = await chrome.tabs.query({ currentWindow: true });
+          const origin = initial.windowId;
+          const b = (
+            await chrome.tabs.create({ windowId: origin, active: false })
+          ).id!;
+          const win = (await chrome.windows.create({ focused: false }))!;
+          const other = win.id!;
+          const c = win.tabs![0].id!;
+          const group = await chrome.tabs.group({
+            tabIds: c,
+            createProperties: { windowId: other },
+          });
+          await chrome.windows.update(origin, {
+            focused: true,
+            state: "maximized",
+          });
+          await chrome.action.openPopup({ windowId: origin });
+          return {
+            popupUrl: chrome.runtime.getURL("popup.html"),
+            origin,
+            other,
+            a: initial.id!,
+            b,
+            c,
+            group,
+          };
+        }
+      );
+      const popup = await connectPopup(cdp, popupUrl);
+      const tab = (id: number) => `[data-open-tab="${id}"]`;
+      const positions = (windowId: number) =>
+        worker.evaluate(
+          async windowId =>
+            (await chrome.tabs.query({ windowId }))
+              .sort((a, b) => a.index - b.index)
+              .map(t => [t.id, t.groupId]),
+          windowId
+        );
+      await expect
+        .poll(() => popup.evaluate(`!!document.querySelector('${tab(b)}')`))
+        .toBe(true);
+      if (layout === "Block")
+        await popup.click('[aria-label="Switch to Block view"]');
+      const drag = async (
+        id: number,
+        selector: string,
+        fraction: number,
+        edge: string,
+        cancel = false
+      ) => {
+        const point = (selector: string, fraction: number) =>
+          popup.evaluate<{ x: number; y: number }>(`(() => {
+          const {x,y,width,height} = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+          return {x:x+width*${layout === "Block" ? fraction : 0.5},y:y+height*${layout === "List" ? fraction : 0.5}};
+        })()`);
+        const from = await point(tab(id), 0.5);
+        const to = await point(selector, fraction);
+        await popup.send("Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          ...from,
+        });
+        await popup.send("Input.dispatchMouseEvent", {
+          type: "mousePressed",
+          ...from,
+          button: "left",
+          buttons: 1,
+          clickCount: 1,
+        });
+        await popup.send("Input.dispatchMouseEvent", {
+          type: "mouseMoved",
+          x: from.x + 7,
+          y: from.y,
+          button: "left",
+          buttons: 1,
+        });
+        for (let i = 0; i < 2; i++)
+          await popup.send("Input.dispatchMouseEvent", {
+            type: "mouseMoved",
+            ...to,
+            button: "left",
+            buttons: 1,
+          });
+        await expect
+          .poll(() =>
+            popup.evaluate(
+              "document.querySelector('[data-drop-edge]')?.dataset.dropEdge"
+            )
+          )
+          .toBe(edge);
+        // A native drag consumes Escape before it reaches the popup renderer.
+        if (cancel) await popup.send("Input.cancelDragging");
+        await popup.send("Input.dispatchMouseEvent", {
+          type: "mouseReleased",
+          ...to,
+          button: "left",
+          clickCount: 1,
+        });
+        await expect
+          .poll(() =>
+            popup.evaluate("!!document.querySelector('[data-drop-edge]')")
+          )
+          .toBe(false);
+      };
+      await drag(b, tab(a), 0.2, layout === "List" ? "top" : "left", true);
+      await expect
+        .poll(() => positions(origin))
+        .toEqual([
+          [a, -1],
+          [b, -1],
+        ]);
+      await drag(b, tab(a), 0.2, layout === "List" ? "top" : "left");
+      await expect
+        .poll(() => positions(origin))
+        .toEqual([
+          [b, -1],
+          [a, -1],
+        ]);
+      await drag(b, tab(c), 0.8, layout === "List" ? "bottom" : "right");
+      await expect
+        .poll(() => positions(other))
+        .toEqual([
+          [c, group],
+          [b, group],
+        ]);
+      await expect
+        .poll(() =>
+          popup.evaluate(
+            `!!document.querySelector('[data-drop-window="${origin}"]')`
+          )
+        )
+        .toBe(true);
+      await drag(b, `[data-drop-window="${origin}"] h2`, 0.5, "inside");
+      await expect
+        .poll(() => positions(origin))
+        .toEqual([
+          [a, -1],
+          [b, -1],
+        ]);
+      await expect.poll(() => positions(other)).toEqual([[c, group]]);
+      await drag(b, `[data-drop-group="${group}"] h3`, 0.5, "inside");
+      await expect
+        .poll(() => positions(other))
+        .toEqual([
+          [c, group],
+          [b, group],
+        ]);
+      await worker.evaluate(async id => {
+        await chrome.tabs.update(id, { pinned: true });
+      }, c);
+      await expect
+        .poll(() => positions(other))
+        .toEqual([
+          [c, -1],
+          [b, group],
+        ]);
+      // Pinning relocates the source ahead of its old group. Wait for the popup
+      // to render the browser event before taking pointer coordinates for it.
+      await expect
+        .poll(() =>
+          popup.evaluate(`(() => {
+            const source = document.querySelector('${tab(c)}');
+            const group = document.querySelector('[data-drop-group="${group}"]');
+            return !!(source && group && (source.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING));
+          })()`)
+        )
+        .toBe(true);
+      await drag(c, `[data-drop-window="${origin}"] h2`, 0.5, "inside");
+      await expect
+        .poll(() => positions(origin))
+        .toEqual([
+          [c, -1],
+          [a, -1],
+        ]);
+      expect(
+        await worker.evaluate(async id => (await chrome.tabs.get(id)).pinned, c)
+      ).toBe(true);
+      if (layout === "Block") {
+        const [middle, last] = await worker.evaluate(async windowId => {
+          const middle = await chrome.tabs.create({ windowId, active: false });
+          const last = await chrome.tabs.create({ windowId, active: false });
+          return [middle.id!, last.id!];
+        }, origin);
+        await expect
+          .poll(() =>
+            popup.evaluate(`!!document.querySelector('${tab(last)}')`)
+          )
+          .toBe(true);
+        // Release in the actual gutter, one pixel past the right edge of the tile.
+        await drag(last, tab(a), 1.04, "right");
+        await expect
+          .poll(() => positions(origin))
+          .toEqual([
+            [c, -1],
+            [a, -1],
+            [last, -1],
+            [middle, -1],
+          ]);
+      }
     } finally {
       await context.close();
     }
@@ -762,7 +1000,7 @@ test("the native Block view packs window and group cards by their contents", asy
     };
     await popup.click(windowSave);
     await expect.poll(sessions).toEqual([unnamed]);
-    await popup.click(".open-tab-card:first-child h2 button");
+    await popup.click('h2 button[aria-label="Rename [unnamed window 1]"]');
     await popup.send("Input.insertText", { text: "Design review" });
     // Saving directly from the editor must capture the name committed on blur.
     await popup.click(windowSave);
@@ -881,4 +1119,63 @@ test("Open Tabs keeps rendering bounded for 500 tabs across 10 windows", async (
   await expect(search).toBeFocused();
   await page.getByRole("button", { name: "Switch to List view" }).click();
   await expect(finalTab).toBeChecked();
+});
+
+test("the native popup reads a previous sync failure and links to extension recovery", async ({
+  launchOptions,
+}) => {
+  const context = await launchExtension(launchOptions.args);
+  const fixture = createServer((request, response) => {
+    response.writeHead(409, { "Content-Type": "application/json" });
+    response.end(JSON.stringify({ detail: "Server library replaced" }));
+  });
+  try {
+    await once(fixture.listen(0, "127.0.0.1"), "listening");
+    const address = fixture.address();
+    if (!address || typeof address === "string")
+      throw new Error("Missing fixture address");
+    const worker =
+      context.serviceWorkers()[0] ??
+      (await context.waitForEvent("serviceworker"));
+    const cdp = await context.newCDPSession(context.pages()[0]);
+    const url = await worker.evaluate(async port => {
+      await chrome.storage.local.set({
+        "tabvault-storage-mode": "backend",
+        "tabvault-local-server-url": "http://127.0.0.1:" + port,
+        "tabvault-sync-status": {
+          state: "pending",
+          localSavedAt: 1,
+          error: "Previous sync failed",
+        },
+      });
+      const { id } = await chrome.windows.getCurrent();
+      await chrome.action.openPopup({ windowId: id });
+      return chrome.runtime.getURL("popup.html");
+    }, address.port);
+    const popup = await connectPopup(cdp, url);
+    await expect
+      .poll(() => popup.evaluate("document.body.innerText"))
+      .toContain("Sync paused");
+    expect(
+      await worker.evaluate(
+        async () =>
+          (await chrome.storage.local.get("tabvault-sync-status"))[
+            "tabvault-sync-status"
+          ].localSavedAt
+      )
+    ).toBe(1);
+    const settings = context.waitForEvent("page");
+    await popup.click('[role="alert"] a');
+    const page = await settings;
+    await expect(page).toHaveURL(/index\.html\?view=tab#\/settings$/);
+    await expect(page.getByRole("alert")).toContainText("different library");
+    await expect(
+      page.getByRole("button", {
+        name: "Export local copy and load server library",
+      })
+    ).toBeEnabled();
+  } finally {
+    await context.close();
+    fixture.close();
+  }
 });

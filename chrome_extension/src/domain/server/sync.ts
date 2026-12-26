@@ -4,14 +4,18 @@ import { overlayChanges, resourceKey } from "@/domain/library/operations";
 import { publishLibrary, withLibraryLock } from "@/domain/library/store";
 import type { PendingChange, PersistedVault } from "@/domain/library/types";
 import {
-  readApiKey,
+  readConnectionSettings,
+  readSyncStatus,
   readBrowserVault,
-  readLocalServerUrl,
-  readStorageMode,
+  writeApiKey,
+  writeLocalServerUrl,
+  writeStorageMode,
+  type ConnectionSettings,
   writeBrowserVault,
   writeSyncStatus,
 } from "./browserStorage";
-import { createTabVaultApi } from "./client";
+import { createTabVaultApi, TabVaultApiError } from "./client";
+import { checkLibraryConnection, connectionError } from "./search";
 export type SyncResponse = {
   generation: string;
   document: Record<string, unknown>;
@@ -90,14 +94,41 @@ export function reconcileSync(
     },
   };
 }
+/**
+ * Switch the connection between sync attempts, including attempts in other windows.
+ * The next sync must check the new endpoint before sending any local changes.
+ * @param {ConnectionSettings} settings - Validated mode, endpoint and key.
+ * @returns {Promise<void>} Resolves once the connection and initial status are durable.
+ * @throws {Error} Browser storage could not persist the configuration.
+ */
+export async function saveConnection(
+  settings: ConnectionSettings
+): Promise<void> {
+  await navigator.locks.request("tabvault-sync", async () => {
+    if (settings.mode === "backend") {
+      await writeLocalServerUrl(settings.url);
+      await writeApiKey(settings.key);
+    }
+    await writeStorageMode(settings.mode);
+    await writeSyncStatus(
+      settings.mode === "backend"
+        ? { state: "pending", requiresCheck: true, localSavedAt: Date.now() }
+        : { state: "local_only", localSavedAt: Date.now() }
+    );
+    publishLibrary();
+  });
+}
+
 /** Synchronize persisted data; failed attempts retain all pending changes. @returns {Promise<void>} Completes after durable acknowledgement. @throws {Error} Network, validation, generation, or storage failure. */
 export async function synchronizeLibrary(): Promise<void> {
-  if ((await readStorageMode()) !== "backend") {
-    await writeSyncStatus({ state: "local_only", localSavedAt: Date.now() });
-    return;
-  }
-  try {
-    return await navigator.locks.request("tabvault-sync", async () => {
+  return navigator.locks.request("tabvault-sync", async () => {
+    const { mode, url: baseUrl, key: apiKey } = await readConnectionSettings();
+    if (mode !== "backend") {
+      await writeSyncStatus({ state: "local_only", localSavedAt: Date.now() });
+      return;
+    }
+    const previous = await readSyncStatus();
+    try {
       const snapshot = await withLibraryLock(async () => {
         const stored = await readBrowserVault();
         if (stored) return stored;
@@ -105,11 +136,11 @@ export async function synchronizeLibrary(): Promise<void> {
         await writeBrowserVault(fresh);
         return fresh;
       });
-      await writeSyncStatus({ state: "pending", localSavedAt: Date.now() });
-      const [baseUrl, apiKey] = await Promise.all([
-        readLocalServerUrl(),
-        readApiKey(),
-      ]);
+      // Keep the previous failure visible during automatic retries until a sync succeeds.
+      if (!previous?.error && !previous?.requiresCheck)
+        await writeSyncStatus({ state: "pending", localSavedAt: Date.now() });
+      if (previous?.requiresCheck)
+        await checkLibraryConnection(baseUrl, apiKey, snapshot.sync.generation);
       const response = await createTabVaultApi({
         baseUrl,
         apiKey,
@@ -136,16 +167,20 @@ export async function synchronizeLibrary(): Promise<void> {
         });
         publishLibrary();
       });
-    });
-  } catch (error) {
-    await writeSyncStatus({
-      state: "pending",
-      localSavedAt: Date.now(),
-      error: error instanceof Error ? error.message : "Synchronization failed",
-    });
-    publishLibrary();
-    throw error;
-  }
+    } catch (error) {
+      // A replacement may also happen after a successful health check.
+      await writeSyncStatus({
+        state: "pending",
+        localSavedAt: Date.now(),
+        error: connectionError(error),
+        requiresCheck:
+          previous?.requiresCheck ||
+          (error instanceof TabVaultApiError && error.status === 409),
+      });
+      publishLibrary();
+      throw error;
+    }
+  });
 }
 /** Request the single sync owner appropriate to this runtime. @returns {Promise<void>} Completion of the requested attempt. @throws {Error} Sync failure reported by the owner. */
 export async function requestLibrarySync(): Promise<void> {
@@ -159,14 +194,28 @@ export async function requestLibrarySync(): Promise<void> {
   }
   return synchronizeLibrary();
 }
-/** Explicitly adopt the current server generation after user-controlled export/confirmation. @param {boolean} discardPending - Whether the caller explicitly approved discarding exported pending work. @returns {Promise<void>} Persisted replacement retaining local preferences. */
-export async function loadServerLibrary(discardPending = true): Promise<void> {
-  const [baseUrl, apiKey] = await Promise.all([
-    readLocalServerUrl(),
-    readApiKey(),
-  ]);
+type LibraryRecovery = {
+  connection: ConnectionSettings;
+  exportLocal: (vault: PersistedVault) => void;
+};
+
+/**
+ * Adopt a server generation after confirmation, keeping local preferences.
+ * @param {boolean} discardPending - Whether replacement of pending edits was approved.
+ * @param {LibraryRecovery | undefined} recovery - Settings destination and backup action for the exact snapshot about to be replaced.
+ * @returns {Promise<void>} Resolves after persisting the new library and sync status.
+ * @throws {Error} The connection or local library changed, pending work is protected, or loading failed.
+ */
+export async function loadServerLibrary(
+  discardPending = true,
+  recovery?: LibraryRecovery
+): Promise<void> {
   await navigator.locks.request("tabvault-sync", async () => {
+    const { url: baseUrl, key: apiKey } = await readConnectionSettings(
+      recovery?.connection
+    );
     const baseline = await withLibraryLock(readBrowserVault);
+    recovery?.exportLocal(baseline ?? emptyBrowserVault());
     if (!discardPending && Object.keys(baseline?.sync.pending ?? {}).length)
       throw new Error(
         "Local edits are still pending. Export your local copy and use Settings to adopt the imported server library."
@@ -174,6 +223,7 @@ export async function loadServerLibrary(discardPending = true): Promise<void> {
     const response = await createTabVaultApi({
       baseUrl,
       apiKey,
+      signal: AbortSignal.timeout(30_000),
     }).request<SyncResponse>("/sync", {
       method: "POST",
       body: JSON.stringify({ schemaVersion: 5, generation: null, changes: [] }),

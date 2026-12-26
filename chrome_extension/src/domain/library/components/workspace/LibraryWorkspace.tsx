@@ -31,7 +31,7 @@ import type {
 } from "@/domain/library/types";
 import {
   LibraryHeader,
-  LibraryResultSummary,
+  LibraryActions,
   LibraryViewControls,
   LibraryEmptyState,
 } from "./LibraryWorkspaceParts";
@@ -51,10 +51,6 @@ import {
   useRegisterLibrarySidebar,
 } from "@/components/shell/workspace-sidebar-context";
 import { openTabUrls } from "@/extension/bridge";
-import {
-  readStorageMode,
-  type StorageMode,
-} from "@/domain/server/browserStorage";
 import { createSessionGroup } from "@/domain/library/session";
 import {
   chromeGroupColor,
@@ -94,7 +90,7 @@ function promoteEditedSession(
 export function LibraryWorkspace() {
   const [location, navigate] = useLocation();
   const { id: collectionRouteId } = useParams<{ id?: string }>();
-  const { vault, mutate, dispatch, syncStatus, synchronize } = useLibrary();
+  const { vault, mutate, dispatch, syncStatus } = useLibrary();
   const tabView = vault.preferences.tabView;
   const archived = location === "/archive",
     hidden = location === "/hidden";
@@ -123,8 +119,6 @@ export function LibraryWorkspace() {
     Boolean(sessionStorage.getItem(LIBRARY_OPEN_TAGS_FLAG))
   );
   const [newTag, setNewTag] = useState("");
-  const [storageMode, setStorageMode] = useState<StorageMode>("local");
-  const [refreshing, setRefreshing] = useState(false);
   const [cleaning, setCleaning] = useState(false);
   const [now, setNow] = useState(Date.now);
   const [undo, setUndo] = useState<{ label: string; tabs: VaultTab[] } | null>(
@@ -199,22 +193,8 @@ export function LibraryWorkspace() {
   /** @param {string} id - Collection ID. @param {string | undefined} color - New color, or undefined to clear it. */
   const changeCollectionColor = (id: string, color: string | undefined) =>
     editCollection(id, current => setCollectionColor(current, id, color));
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      await synchronize();
-      toast.success("Library synchronized");
-    } finally {
-      setRefreshing(false);
-    }
-  };
   useRegisterLibrarySidebar({
     counts: libraryStats(vault, now),
-    connection: {
-      storageMode,
-      serverOnline: syncStatus?.state === "synced",
-      isRefreshing: refreshing,
-    },
     actions: {
       onResetSearch: () => {
         setQuery("");
@@ -222,11 +202,9 @@ export function LibraryWorkspace() {
         setActiveIndex(0);
       },
       onOpenTags: () => setShowTags(true),
-      onRefreshLibrary: () => run(refresh()),
     },
   });
   useEffect(() => {
-    void readStorageMode().then(setStorageMode);
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     if (sessionStorage.getItem(LIBRARY_OPEN_TAGS_FLAG)) {
       sessionStorage.removeItem(LIBRARY_OPEN_TAGS_FLAG);
@@ -485,51 +463,26 @@ export function LibraryWorkspace() {
         run(drag.handleLibraryDragEnd(event, manager))
       }
     >
-      <main className="min-h-screen bg-[#f6f3ec] text-[#18261f]">
-        <div className="mx-auto max-w-[1540px] px-5 py-5 sm:px-7">
+      <main className="min-h-screen">
+        <div className="mx-auto max-w-[1540px] px-3 py-4 sm:px-7 sm:py-6">
           <LibraryHeader
-            title={archived ? "Archive" : hidden ? "Hidden" : "All tabs"}
-            libraryStorageLabel={
-              syncStatus?.state === "synced"
-                ? "Synced to server"
-                : syncStatus?.state === "pending"
-                  ? "Stored locally · sync pending"
-                  : "Stored locally"
+            title={
+              archived
+                ? "Archive"
+                : hidden
+                  ? "Hidden"
+                  : (groups.find(group => group.id === filter)?.details.name ??
+                    (filter === "unassigned" ? "[Unassigned]" : "All tabs"))
             }
+            query={query}
+            visibleCount={visible.length}
+            syncStatus={syncStatus}
             onOpenDashboard={() => navigate("/dashboard")}
           />
-          {syncStatus?.error && (
-            <p role="status" className="my-3 text-sm text-[#a33b21]">
-              {syncStatus.error}{" "}
-              <button
-                className="underline"
-                onClick={() => navigate("/settings")}
-              >
-                Connection and recovery settings
-              </button>
-            </p>
-          )}
-          <div className="mt-4">
-            <LibraryResultSummary
-              search={{
-                query,
-                visibleCount: visible.length,
-                searchStatusCopy: query.startsWith("#")
-                  ? `Tabs tagged ${query}`
-                  : "Search titles, URLs, tags, and custom properties.",
-              }}
-              page={{
-                isAllTabsPage: !archived && !hidden,
-              }}
-              cleanup={{
-                isQuickCleaning: cleaning,
-                onQuickClean: () => run(quickClean()),
-                onAdvancedDedupe: () => navigate("/deduplicate"),
-              }}
-            />
+          <div className="mt-2">
             <div
               data-testid="library-search-toolbar"
-              className="sticky top-14 z-20 mt-3 bg-[#f6f3ec] py-2 lg:top-0"
+              className="sticky top-14 z-20 bg-background py-2 lg:top-0"
             >
               <LibrarySearchInput
                 search={{
@@ -570,7 +523,7 @@ export function LibraryWorkspace() {
                 Undo {undo.label}
               </Button>
             )}
-            <div className="flex items-center justify-between">
+            <div className="mb-3 mt-1 flex flex-wrap items-center justify-between gap-2">
               <LibraryViewControls
                 tabView={tabView}
                 onViewChange={value =>
@@ -583,9 +536,13 @@ export function LibraryWorkspace() {
                 }
               />
               {!archived && !hidden && (
-                <Button variant="ghost" onClick={createGroup}>
-                  New collection
-                </Button>
+                <LibraryActions
+                  showCleanup={!query && visible.length > 1}
+                  isQuickCleaning={cleaning}
+                  onQuickClean={() => run(quickClean())}
+                  onAdvancedDedupe={() => navigate("/deduplicate")}
+                  onCreate={createGroup}
+                />
               )}
             </div>
             {board ? (

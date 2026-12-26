@@ -233,7 +233,7 @@ function CollectionCard({
       style={{
         backgroundColor: groupColorBackground(group?.details.accent, 8),
       }}
-      className="group flex min-w-0 flex-col border border-[#dcd7cc] bg-[#fffdf8] shadow-[0_10px_24px_rgba(24,38,31,0.035)] transition hover:border-[#c7c1b4] data-[drop-active=true]:border-[#e95224]"
+      className="group flex min-w-0 flex-col overflow-clip rounded-lg border bg-card shadow-xs transition hover:border-[#c7c1b4] data-[drop-active=true]:border-[#e95224]"
     >
       {children}
     </article>
