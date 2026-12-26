@@ -43,6 +43,7 @@ export function OpenTabsList({
   const [focusedKey, setFocusedKey] = useState<string>();
   const virtual = rows.length > VIRTUALIZE_AFTER;
   useEffect(() => {
+    if (!virtual) return;
     const element = scroller.current;
     if (!element) return;
     const observer = new ResizeObserver(() => {
@@ -51,7 +52,7 @@ export function OpenTabsList({
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [virtual]);
 
   const first = Math.max(
     0,
@@ -146,7 +147,7 @@ export function OpenTabsList({
       onScroll={event => {
         const top = event.currentTarget.scrollTop;
         scroll.update({ top });
-        setOffset(top);
+        if (virtual) setOffset(top);
       }}
     >
       {rows.length === 0 && !search && (
@@ -193,7 +194,9 @@ export function OpenTabsList({
                 height: ROW_HEIGHT,
                 top: virtual ? index * ROW_HEIGHT : undefined,
               }}
-              onFocusCapture={() => setFocusedKey(row.key)}
+              onFocusCapture={
+                virtual ? () => setFocusedKey(row.key) : undefined
+              }
             >
               {row.kind === "tab" ? (
                 <OpenTabRow

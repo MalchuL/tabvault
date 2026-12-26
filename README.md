@@ -40,7 +40,8 @@ The command above sets the server API key to `admin`, matching the extension's d
 1. Click the extension toolbar icon, choose **Library**, and open **Settings**.
 2. Under **Storage mode**, select **Backend preferred**. New installations use **Local only** until you enable the backend.
 3. Keep **API endpoint** at `http://127.0.0.1:47821` (without `/api/v1`) and **API key** at `admin`.
-4. Use **Check now** to test the endpoint and key without saving or uploading changes. Click **Save & check** to save the connection and sync the library. **Synced to server** appears after the server acknowledges all pending edits.
+4. Use **Check now** to test the endpoint and key without saving or uploading changes. A notification shows the result. For a saved connection, it reports the last successful sync time, a pending sync, or the reason the check failed.
+5. Click **Save & check** to save the connection and sync the library. **Synced to server** appears after the server acknowledges all pending edits.
 
 If **Sync paused** appears, your edits remain in this browser. Check the endpoint and API key, then retry with **Refresh library now**. After a server switch, reset, or restore, the server may have a different library. Reconnect to the previous server to keep syncing your local edits. To switch libraries, choose **Export local copy and load server library** and confirm. This downloads your browser copy, including pending edits, and replaces it with the server library. You can also save **Local only** to work without a server.
 

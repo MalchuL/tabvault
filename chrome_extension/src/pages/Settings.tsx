@@ -5,6 +5,7 @@ import {
   StorageConnectionPanel,
   LibraryRefreshPanel,
   ClearDataPanel,
+  type ConnectionCheckResult,
 } from "@/components/settings/SettingsPanels";
 import { SyncNotice } from "@/components/shared/SyncNotice";
 import { Button } from "@/components/ui/button";
@@ -52,17 +53,30 @@ export default function Settings() {
   const [activity, setActivity] = useState("");
   const [loadError, setLoadError] = useState<string>();
   const busy = Boolean(activity || loadError);
-  const [check, setCheck] = useState<{
-    draft: ConnectionSettings;
-    message: string;
-    failed: boolean;
-  }>();
-  const checkResult = check?.draft === draft ? check : undefined;
+  const [check, setCheck] = useState<
+    ConnectionCheckResult & { draft: ConnectionSettings }
+  >();
+  const checkResult = !loadError && check?.draft === draft ? check : undefined;
   const dirty = Boolean(draft && saved && !sameConnection(draft, saved));
+  const syncedAt =
+    !dirty &&
+    connectionStatus?.state === "synced" &&
+    Object.keys(vault.sync.pending).length === 0
+      ? connectionStatus.serverSyncedAt
+      : undefined;
   const [interval, setIntervalValue] = useState(0);
   const [pendingClear, setPendingClear] = useState<
     "browser" | "server" | "both" | null
   >(null);
+
+  // Notify even when SyncNotice already shows the error, but only for the current draft.
+  useEffect(() => {
+    if (!checkResult) return;
+    const id = toast[checkResult.type](checkResult.message);
+    return () => {
+      toast.dismiss(id);
+    };
+  }, [checkResult]);
 
   /**
    * Apply the connection paired with a storage update while retaining unsaved edits.
@@ -165,7 +179,7 @@ export default function Settings() {
       ) {
         setCheck({
           draft,
-          failed: true,
+          type: "error",
           message: "Enter an HTTP or HTTPS server URL.",
         });
         return;
@@ -179,13 +193,17 @@ export default function Settings() {
           );
           setCheck({
             draft,
-            failed: false,
-            message: "Server reachable. This check did not sync your library.",
+            type: dirty || syncedAt ? "success" : "warning",
+            message: dirty
+              ? "Server reachable. No changes sent. Select “Save & check” to sync."
+              : syncedAt
+                ? `Server reachable. Last synced ${new Date(syncedAt).toLocaleString()}.`
+                : "Server reachable. Sync pending. Select “Refresh library now” to sync.",
           });
         } catch (error) {
           setCheck({
             draft,
-            failed: true,
+            type: "error",
             message: connectionError(error),
           });
         }
@@ -270,8 +288,7 @@ export default function Settings() {
             dirty,
             busy,
             checkResult:
-              loadError ||
-              (!dirty && checkResult?.message === syncStatus?.error)
+              !dirty && checkResult?.message === syncStatus?.error
                 ? undefined
                 : checkResult,
             onSave: () => void connect(true),
@@ -290,11 +307,7 @@ export default function Settings() {
           <div className="min-w-0 space-y-4">
             <LibraryRefreshPanel
               refreshInterval={interval}
-              synced={
-                !dirty &&
-                !checkResult?.failed &&
-                connectionStatus?.state === "synced"
-              }
+              synced={Boolean(syncedAt) && checkResult?.type !== "error"}
               disabled={busy || dirty}
               onIntervalChange={seconds =>
                 void work("Saving refresh interval…", async () => {

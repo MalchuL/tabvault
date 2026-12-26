@@ -1,59 +1,103 @@
-import { useRef, type DragEvent } from "react";
+import { useRef } from "react";
+import {
+  AutoScroller,
+  Feedback,
+  PointerActivationConstraints,
+  PointerSensor,
+} from "@dnd-kit/dom";
+import type {
+  DragDropProvider,
+  DragEndEvent,
+  DragMoveEvent,
+} from "@dnd-kit/react";
 import { toast } from "sonner";
 import type { OpenTabDrop } from "@/extension/move-open-tab";
 
-const TAB_DRAG_TYPE = "application/x-tabvault-open-tab";
+const sensors = [
+  PointerSensor.configure({
+    activationConstraints: [
+      new PointerActivationConstraints.Distance({ value: 5 }),
+    ],
+  }),
+];
+
+// Tab buttons already own their keyboard shortcuts and pressed state.
+const plugins = [
+  // Keep the scroll zone within one row of the popup edge.
+  AutoScroller.configure({ threshold: 0.07 }),
+  Feedback.configure({ feedback: "clone", dropAnimation: null }),
+];
+
+type OpenTabDrag = React.ComponentProps<typeof DragDropProvider> & {
+  onScrollCapture: () => void;
+};
 
 type DropHint = {
+  tabId: number;
   element: HTMLElement;
   edge: "top" | "bottom" | "left" | "right" | "inside";
   target: OpenTabDrop;
 };
 
 /**
- * Resolve the row, tile or scope under the pointer, including the gutters between tiles.
- * @param {DragEvent<HTMLElement>} event - Drag position inside the Open Tabs workspace.
- * @param {number | null} sourceId - Tab being dragged by this popup, or null when idle.
- * @returns {DropHint | undefined} Browser destination and its visible insertion marker.
+ * Include half the gutter in each tile without measuring every tab in the window.
+ * @param {Element} hit - Element directly under the pointer.
+ * @param {number} x - Horizontal position in viewport pixels.
+ * @param {number} y - Vertical position in viewport pixels.
+ * @returns {HTMLElement | null} Tile under the pointer or bordering the gutter.
  */
-function dropHint(
-  event: DragEvent<HTMLElement>,
-  sourceId: number | null
-): DropHint | undefined {
+function tileAtPoint(hit: Element, x: number, y: number): HTMLElement | null {
+  if (!hit.matches(".open-tab-tiles")) return hit.closest(".open-tab-tile");
+  const gap = parseFloat(getComputedStyle(hit).gap) / 2;
+  // The inert placeholder is invisible to hit testing. Treat its space as a self-drop.
+  const origin = hit.querySelector<HTMLElement>("[data-dnd-placeholder]");
+  const rect = origin?.getBoundingClientRect();
   if (
-    sourceId === null ||
-    !event.dataTransfer.types.includes(TAB_DRAG_TYPE) ||
-    !(event.target instanceof Element)
+    rect &&
+    x >= rect.left - gap &&
+    x <= rect.right + gap &&
+    y >= rect.top - gap &&
+    y <= rect.bottom + gap
   )
-    return;
-  const hit = event.target;
-  const row = hit.closest<HTMLElement>("[data-drop-row]");
-  let tile = hit.closest<HTMLElement>(".open-tab-tile");
-  if (!tile && hit.matches(".open-tab-tiles")) {
-    // The tiles have a real gap. Extend their drop zones to the midpoint of that gap.
-    const gap = parseFloat(getComputedStyle(hit).gap) / 2;
-    for (const item of hit.querySelectorAll<HTMLElement>("[data-open-tab]")) {
-      const rect = item.getBoundingClientRect();
-      if (
-        event.clientX >= rect.left - gap &&
-        event.clientX <= rect.right + gap &&
-        event.clientY >= rect.top - gap &&
-        event.clientY <= rect.bottom + gap
-      ) {
-        tile = item;
-        break;
-      }
+    return origin;
+  for (const dy of [-gap, gap]) {
+    for (const dx of [-gap, gap]) {
+      const tile = document
+        .elementFromPoint(x + dx, y + dy)
+        ?.closest<HTMLElement>(".open-tab-tile");
+      if (tile?.parentElement === hit) return tile;
     }
   }
-  const element = row ?? tile;
+  return null;
+}
+
+/**
+ * Resolve the row, tile or scope under the pointer, including the gutters between tiles.
+ * @param {DragMoveEvent | DragEndEvent} event - Live tab and latest pointer position.
+ * @returns {DropHint | undefined} Browser destination and its visible insertion marker.
+ */
+function dropHint({
+  operation,
+  nativeEvent,
+}: DragMoveEvent | DragEndEvent): DropHint | undefined {
+  const tabId = operation.source?.id;
+  if (typeof tabId !== "number" || !(nativeEvent instanceof PointerEvent))
+    return;
+  const { clientX: x, clientY: y } = nativeEvent;
+  // Pointer capture sends moves to the body, even over another tab.
+  const hit = document.elementFromPoint(x, y);
+  if (!hit) return;
+  const row = hit.closest<HTMLElement>("[data-drop-row]");
+  const element = row ?? tileAtPoint(hit, x, y);
   if (element) {
     const id = Number(element.dataset.dropRow ?? element.dataset.openTab);
-    if (sourceId === id) return;
+    if (tabId === id) return;
     const rect = element.getBoundingClientRect();
     const after = row
-      ? event.clientY >= rect.top + rect.height / 2
-      : event.clientX >= rect.left + rect.width / 2;
+      ? y >= rect.top + rect.height / 2
+      : x >= rect.left + rect.width / 2;
     return {
+      tabId,
       element,
       edge: row ? (after ? "bottom" : "top") : after ? "right" : "left",
       target: { kind: "tab", id, after },
@@ -65,6 +109,7 @@ function dropHint(
   if (scope) {
     const group = scope.dataset.dropGroup;
     return {
+      tabId,
       element: scope,
       edge: "inside",
       target: {
@@ -77,68 +122,40 @@ function dropHint(
 
 /**
  * Handle a popup-local drag and send only its completed drop to the service worker.
- * Native dragging supplies scrolling and Escape cancellation, with no tab activation.
- * @returns {React.DOMAttributes<HTMLElement>} Delegated drag handlers shared by both layouts.
+ * @returns {OpenTabDrag} Pointer feedback, scroll tracking and drop handlers shared by both layouts.
  */
-export function useOpenTabDrag(): React.DOMAttributes<HTMLElement> {
-  const source = useRef<number | null>(null);
+export function useOpenTabDrag(): OpenTabDrag {
+  const lastMove = useRef<DragMoveEvent | null>(null);
   const marker = useRef<HTMLElement | null>(null);
 
-  /** Clear the previous marker when the pointer leaves a target or the gesture ends. */
-  function clearMarker() {
-    if (marker.current) delete marker.current.dataset.dropEdge;
-    marker.current = null;
+  /** Recheck the target when auto-scroll moves rows below a stationary pointer. */
+  function updateMarker() {
+    const hint = lastMove.current && dropHint(lastMove.current);
+    if (marker.current && marker.current !== hint?.element)
+      delete marker.current.dataset.dropEdge;
+    marker.current = hint?.element ?? null;
+    if (hint && hint.element.dataset.dropEdge !== hint.edge)
+      hint.element.dataset.dropEdge = hint.edge;
   }
 
   return {
-    onDragStart(event) {
-      const button =
-        event.target instanceof Element &&
-        event.target.closest<HTMLElement>("[data-open-tab]");
-      if (!button) return;
-      source.current = Number(button.dataset.openTab);
-      event.dataTransfer.effectAllowed = "move";
-      event.dataTransfer.setData(TAB_DRAG_TYPE, String(source.current));
+    sensors,
+    plugins,
+    onScrollCapture: updateMarker,
+    onDragMove(event) {
+      lastMove.current = event;
+      updateMarker();
     },
-    onDragOver(event) {
-      const hint = dropHint(event, source.current);
-      if (!hint) {
-        clearMarker();
-        return;
-      }
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "move";
-      if (marker.current !== hint.element) clearMarker();
-      marker.current = hint.element;
-      hint.element.dataset.dropEdge = hint.edge;
-    },
-    onDragLeave(event) {
-      if (
-        !(event.relatedTarget instanceof Node) ||
-        !event.currentTarget.contains(event.relatedTarget)
-      )
-        clearMarker();
-    },
-    onDragEnd() {
-      source.current = null;
-      clearMarker();
-    },
-    onDrop(event) {
-      const tabId = source.current;
-      if (
-        tabId === null ||
-        event.dataTransfer.getData(TAB_DRAG_TYPE) !== String(tabId)
-      )
-        return;
-      const hint = dropHint(event, tabId);
-      event.preventDefault();
-      source.current = null;
-      clearMarker();
+    onDragEnd(event) {
+      lastMove.current = null;
+      updateMarker();
+      if (event.canceled) return;
+      const hint = dropHint(event);
       if (!hint) return;
       void chrome.runtime
         .sendMessage({
           type: "TABVAULT_MOVE_OPEN_TAB",
-          tabId,
+          tabId: hint.tabId,
           target: hint.target,
         })
         .then(result => {

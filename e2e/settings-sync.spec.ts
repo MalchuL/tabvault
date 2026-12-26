@@ -3,6 +3,36 @@ import { readFile } from "node:fs/promises";
 import { openSchemaV5Library } from "./schema-v5-fixture";
 import { readVault, seedServer, test } from "./transfer-fixture";
 
+test("Check now reports invalid and reachable drafts without saving or syncing", async ({
+  page,
+  server,
+}) => {
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Backend preferred" }).click();
+  const endpoint = page.getByLabel("API endpoint");
+  const check = page.getByRole("button", { name: "Check now" });
+  const notifications = page.getByRole("region", { name: /Notifications/ });
+  await endpoint.fill("invalid");
+  await check.click();
+  await expect(notifications.getByText(/HTTP or HTTPS/)).toBeVisible();
+
+  const requests: string[] = [];
+  page.on("request", request => {
+    if (request.url().startsWith(server.url)) requests.push(request.url());
+  });
+  await endpoint.fill(server.url);
+  await page.getByLabel("API key", { exact: true }).fill(server.apiKey);
+  await check.click();
+  const result = /Server reachable.*Save & check/;
+  await expect(notifications.getByText(result)).toBeVisible();
+  await expect(page.getByRole("main").getByText(result)).toBeVisible();
+  expect(requests).toEqual([`${server.url}/api/v1/health`]);
+  expect(
+    await page.evaluate(() => localStorage.getItem("tabvault-api-key"))
+  ).toBeNull();
+  await expect(page.getByText("Synced to server")).toHaveCount(0);
+});
+
 test("Settings follows a connection saved in another window and preserves unsaved edits", async ({
   page,
   context,
@@ -88,9 +118,18 @@ test("a successful sidebar retry clears only checks for the saved connection", a
   const warning = page.getByRole("main").getByRole("alert");
   await expect(warning).toContainText("Could not reach the server");
   const check = page.getByRole("button", { name: "Check now" });
+  const notifications = page.getByRole("region", { name: /Notifications/ });
   await check.click();
-  await expect(check).toBeEnabled();
+  await expect(
+    notifications.getByText(/Could not reach the server/)
+  ).toBeVisible();
+  await expect(warning).toHaveCount(1);
   await page.unroute(health);
+  await check.click();
+  await expect(
+    notifications.getByText(/Sync pending.*Refresh library now/)
+  ).toBeVisible();
+  await expect(warning).toContainText("Sync paused");
   const retry = page.getByRole("button", {
     name: "Refresh library",
     exact: true,
@@ -100,9 +139,14 @@ test("a successful sidebar retry clears only checks for the saved connection", a
     page.getByText("Synced to server", { exact: true })
   ).toBeVisible();
   await expect(warning).toHaveCount(0);
+  await check.click();
+  await expect(
+    notifications.getByText(/Server reachable.*Last synced/)
+  ).toBeVisible();
 
   await key.fill("invalid-draft-key");
   await check.click();
+  await expect(notifications.getByText(/Check the API key/)).toBeVisible();
   await expect(warning).toContainText("Check the API key");
   await retry.click();
   await expect(retry).toBeEnabled();
@@ -161,7 +205,11 @@ test("switching servers protects pending edits and explains recovery before and 
   await expect(warning).toContainText("different library");
   await expect(endpoint).toHaveValue(server.url);
   await check.click();
-  await expect(check).toBeEnabled();
+  await expect(
+    page
+      .getByRole("region", { name: /Notifications/ })
+      .getByText(/different library/)
+  ).toBeVisible();
   await expect(warning).toHaveCount(1);
   expect(await readVault(page)).toEqual(local);
   await page.getByRole("button", { name: /^All Tabs/ }).click();

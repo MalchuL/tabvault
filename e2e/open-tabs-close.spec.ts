@@ -56,6 +56,7 @@ test("the Open Tabs Close button only activates on an explicit unmodified gestur
     });
   });
   await page.goto("/popup.html");
+  await page.getByRole("button", { name: "Switch to List view" }).click();
   const close = page.getByRole("button", { name: "Close Test tab" });
   await close.focus();
   for (const chord of [
