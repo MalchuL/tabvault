@@ -246,6 +246,14 @@ test("the built toolbar popup lists every window, saves collections and undoes c
     ]);
     const native = await connectPopup(cdp, popupUrl);
     await expect
+      .poll(() =>
+        native.evaluate(
+          `!!document.querySelector('[aria-label="Open tab blocks"]')`
+        )
+      )
+      .toBe(true);
+    await native.click('[aria-label="Switch to List view"]');
+    await expect
       .poll(() => native.evaluate("document.body.innerText"))
       .toContain("Button patterns");
     await expect
@@ -522,8 +530,8 @@ for (const state of ["normal", "minimized"] as const) {
           )
         )
         .toBe(true);
-      if (state === "minimized")
-        await popup.click('[aria-label="Switch to Block view"]');
+      if (state === "normal")
+        await popup.click('[aria-label="Switch to List view"]');
       await popup.click(selector);
       await expect
         .poll(target)
@@ -592,8 +600,8 @@ for (const layout of ["List", "Block"] as const) {
       await expect
         .poll(() => popup.evaluate(`!!document.querySelector('${tab(b)}')`))
         .toBe(true);
-      if (layout === "Block")
-        await popup.click('[aria-label="Switch to Block view"]');
+      if (layout === "List")
+        await popup.click('[aria-label="Switch to List view"]');
       const drag = async (
         id: number,
         selector: string,
@@ -755,7 +763,7 @@ for (const layout of ["List", "Block"] as const) {
   });
 }
 
-test("the native Block view packs window and group cards by their contents", async ({
+test("the native popup defaults to Block view and packs window and group cards by their contents", async ({
   launchOptions,
 }) => {
   const context = await launchExtension(launchOptions.args);
@@ -833,14 +841,6 @@ test("the native Block view packs window and group cards by their contents", asy
       return { popupUrl: chrome.runtime.getURL("popup.html"), tabCount };
     }, `http://127.0.0.1:${address.port}`);
     const popup = await connectPopup(session, popupUrl);
-    await expect
-      .poll(() =>
-        popup.evaluate(
-          "!!document.querySelector('[aria-label=\"Switch to Block view\"]')"
-        )
-      )
-      .toBe(true);
-    await popup.click('[aria-label="Switch to Block view"]');
     await expect
       .poll(() =>
         popup.evaluate(`(() => {
@@ -1072,6 +1072,7 @@ test("Open Tabs keeps rendering bounded for 500 tabs across 10 windows", async (
   });
   await page.setViewportSize({ width: 580, height: 600 });
   await page.goto("/popup.html");
+  await page.getByRole("button", { name: "Switch to List view" }).click();
   const list = page.getByRole("region", { name: "Open tab list" });
   const rows = list.getByRole("listitem");
   await expect(rows.first()).toHaveAttribute("aria-setsize", "510");

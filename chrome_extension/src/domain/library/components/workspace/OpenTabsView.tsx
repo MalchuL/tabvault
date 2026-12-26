@@ -46,14 +46,14 @@ import { useOpenTabDrag } from "./useOpenTabDrag";
 const VIEW_KEY = "tabvault.openTabsView";
 
 /**
- * Read the popup layout stored in this browser profile.
+ * Open in Block view unless this browser profile explicitly saved List view.
  * @returns {boolean} Whether the popup should open in Block view.
  */
 function readBlockView() {
   try {
-    return localStorage.getItem(VIEW_KEY) === "block";
+    return localStorage.getItem(VIEW_KEY) !== "list";
   } catch {
-    return false;
+    return true;
   }
 }
 

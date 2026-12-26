@@ -230,12 +230,16 @@ async function installBrowserFixture(page: Page) {
   }, schemaV5Vault);
 }
 
-async function openTabs(page: Page) {
+async function openTabs(page: Page, view: "List" | "Block" = "List") {
   await installBrowserFixture(page);
   await page.setViewportSize({ width: 584, height: 600 });
   await page.goto("/popup.html");
+  if (view === "List")
+    await page.getByRole("button", { name: "Switch to List view" }).click();
   await expect(
-    page.getByRole("region", { name: "Open tab list" })
+    page.getByRole("region", {
+      name: view === "List" ? "Open tab list" : "Open tab blocks",
+    })
   ).toBeVisible();
 }
 
@@ -339,13 +343,11 @@ test("shows all windows immediately and highlights title and URL matches", async
   ).toEqual({ tabs: [14], windows: [2] });
 });
 
-for (const view of ["List", "Block"]) {
+for (const view of ["List", "Block"] as const) {
   test(`${view} search counts tabs and moves focus between matches in both directions`, async ({
     page,
   }) => {
-    await openTabs(page);
-    if (view === "Block")
-      await page.getByRole("button", { name: "Switch to Block view" }).click();
+    await openTabs(page, view);
     const search = page.getByRole("searchbox", { name: "Search open tabs" });
     const count = page.getByRole("status", { name: "Matching tabs" });
     const next = page.getByRole("button", { name: "Next match" });
@@ -462,12 +464,11 @@ test("hovering through a tab tip shows the next row and leaving dismisses it", a
 test("a narrow popup shows a readable title and shortened URL on hover and keyboard focus", async ({
   page,
 }) => {
-  await openTabs(page);
+  await openTabs(page, "Block");
   await page.setViewportSize({ width: 360, height: 600 });
   const url =
     "https://example.com/handbook/typescript/reference/guides/control-flow/narrowing?returnTo=%2Fdocumentation%2Fexamples&section=control-flow-analysis&edition=typescript-handbook";
   await page.evaluate(url => openTabsFixture.updateTab(11, { url }), url);
-  await page.getByRole("button", { name: "Switch to Block view" }).click();
   const alpha = page.getByRole("button", { name: "Switch to Alpha article" });
   const content = page.locator('[data-slot="tooltip-content"]:visible');
   await alpha.hover();
@@ -1300,7 +1301,7 @@ test("Block view preserves the shared search and tab selection and remembers its
 test("Block view keeps hundreds of tiles in the popup scroller and adapts to a narrow viewport", async ({
   page,
 }) => {
-  await openTabs(page);
+  await openTabs(page, "Block");
   await page.evaluate(() => {
     for (let index = 3; index < 503; index++) {
       openTabsFixture.addTab({
@@ -1313,7 +1314,6 @@ test("Block view keeps hundreds of tiles in the popup scroller and adapts to a n
       } as chrome.tabs.Tab);
     }
   });
-  await page.getByRole("button", { name: "Switch to Block view" }).click();
   const blocks = page.getByRole("region", { name: "Open tab blocks" });
   await expect(blocks.locator("[data-open-tab]")).toHaveCount(504);
   const first = blocks.getByRole("heading", { name: /^Current window/ });
