@@ -9,11 +9,16 @@ type StorageConnectionPanelStorage = {
   storageMode: StorageMode;
   onStorageModeChange: (mode: StorageMode) => void;
 };
+/** Feedback shared by the connection form and its notification. */
+export type ConnectionCheckResult = {
+  type: "success" | "warning" | "error";
+  message: string;
+};
 /** Storage and server connection state for StorageConnectionPanelProps. */
 type StorageConnectionPanelConnection = {
   dirty: boolean;
   busy: boolean;
-  checkResult?: { message: string; failed: boolean };
+  checkResult?: ConnectionCheckResult;
   onSave: () => void;
   onCheck: () => void;
 };
@@ -51,6 +56,7 @@ export function StorageConnectionPanel({
   },
 }: StorageConnectionPanelProps) {
   const isBackendMode = storageMode === "backend";
+  const checkFailed = checkResult?.type === "error";
   return (
     <section className="min-w-0 rounded-lg border bg-card p-5">
       <h2 className="flex items-center gap-2 font-semibold">
@@ -140,7 +146,7 @@ export function StorageConnectionPanel({
           )}
         </div>
       </fieldset>
-      {dirty && (
+      {dirty && !checkResult && (
         <p className="mt-3 text-sm text-muted-foreground">
           {isBackendMode
             ? "Save this connection to use it for sync and recovery."
@@ -149,8 +155,8 @@ export function StorageConnectionPanel({
       )}
       {checkResult && (
         <p
-          role={checkResult.failed ? "alert" : "status"}
-          className={`mt-3 text-sm [overflow-wrap:anywhere] ${checkResult.failed ? "text-destructive" : "text-foreground"}`}
+          role={checkFailed ? "alert" : "status"}
+          className={`mt-3 text-sm [overflow-wrap:anywhere] ${checkFailed ? "text-destructive" : "text-foreground"}`}
         >
           {checkResult.message}
         </p>
