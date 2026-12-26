@@ -1,9 +1,13 @@
 import { readBrowserVault } from "@/domain/server/browserStorage";
 import { sortGroups } from "@/domain/library/selectors";
+import { UNASSIGNED_QUICK_SAVE } from "@/domain/library/operations";
+import type { SaveDialogOptions } from "@/domain/library/components/workspace/SaveControls";
 import {
+  capturableTabs,
   CLOSE_UNDO_KEY,
   RECENT_COLLECTIONS_KEY,
   type CloseUndo,
+  type SaveTabsRequest,
   type SaveTabsResult,
 } from "./tab-capture";
 import { tabsForSelection, type TabSelectionMode } from "./popup-selection";
@@ -11,8 +15,12 @@ import { tabsForSelection, type TabSelectionMode } from "./popup-selection";
 type OpenPicker = (
   tabs: chrome.tabs.Tab[],
   groups: chrome.tabGroups.TabGroup[],
-  close: boolean
+  options: SaveDialogOptions
 ) => void;
+
+type ToolbarDestination =
+  | Extract<SaveTabsRequest["destination"], { kind: "session" | "existing" }>
+  | "picker";
 
 const SAVE_INTENT_KEY = "tabvault.popupSaveIntent";
 const CLOSE_PREFERENCE = "tabvault.popup.closeAfterSave";
@@ -34,7 +42,7 @@ const destination = document.querySelector<HTMLSelectElement>("#destination")!;
 const closeAfterSave =
   document.querySelector<HTMLInputElement>("#close-after-save")!;
 const captureEffect = document.querySelector<HTMLElement>("#capture-effect")!;
-const addCurrent = document.querySelector<HTMLButtonElement>("#add-current")!;
+const saveCurrent = document.querySelector<HTMLButtonElement>("#save-current")!;
 const undo = document.querySelector<HTMLButtonElement>("#undo-close")!;
 let undoTimer: number | undefined;
 let activeUndoToken: string | undefined;
@@ -64,7 +72,7 @@ function updateSelectionCounts() {
 }
 
 /**
- * Show the saved preference or the destination's default, and gate single-tab append.
+ * Show the saved close preference or the selected collection's default.
  * @returns {void} Updates the available controls.
  */
 function updateDestination() {
@@ -73,10 +81,6 @@ function updateDestination() {
   captureEffect.textContent = closeAfterSave.checked
     ? "Tabs close after they are saved."
     : "Tabs stay open after saving.";
-  addCurrent.disabled =
-    destination.value === "session" ||
-    destination.value === "picker" ||
-    !/^https?:\/\//i.test(state.activeTab?.url ?? "");
 }
 
 /**
@@ -222,6 +226,7 @@ async function refreshUndo() {
  * The focused button's native Enter activation also produces a trusted click.
  * @param {MouseEvent} event - Activation of a save button.
  * @param {chrome.tabs.Tab[]} tabs - Snapshot selected by that button.
+ * @param {ToolbarDestination} target - Fixed single-tab destination or explicit range destination.
  * @param {boolean} close - Whether the visible close option applies.
  * @param {OpenPicker} openPicker - Mount the dialog for this source snapshot.
  * @returns {Promise<void>} Resolves after the request and its feedback.
@@ -229,6 +234,7 @@ async function refreshUndo() {
 async function saveTabs(
   event: MouseEvent,
   tabs: chrome.tabs.Tab[],
+  target: ToolbarDestination,
   close: boolean,
   openPicker: OpenPicker
 ) {
@@ -240,8 +246,11 @@ async function saveTabs(
     return;
   saveControls.disabled = true;
   try {
-    if (destination.value === "picker") {
-      await openSavePicker(openPicker, tabs, close);
+    if (target === "picker") {
+      await openSavePicker(openPicker, tabs, {
+        closeAfterSave: close,
+        collectionsOnly: true,
+      });
       return;
     }
     showResult("Saving tabs…");
@@ -249,16 +258,7 @@ async function saveTabs(
       await chrome.runtime.sendMessage({
         type: "TABVAULT_SAVE_TABS",
         tabs,
-        destination:
-          destination.value === "session"
-            ? { kind: "session" }
-            : {
-                kind: "existing",
-                groupId:
-                  destination.value === "unassigned"
-                    ? null
-                    : destination.value.slice("group:".length),
-              },
+        destination: target,
         closeAfterSave: close,
       });
     if (!response?.success) {
@@ -269,9 +269,13 @@ async function saveTabs(
       ? ` ${response.skippedCount} skipped.`
       : "";
     const warning = response.warning ? ` ${response.warning}` : "";
-    showResult(
-      `${response.savedCount ?? 0} saved, ${response.closedCount ?? 0} closed.${skipped}${warning}`
-    );
+    const outcome =
+      target.kind === "existing" &&
+      target.groupId === null &&
+      response.savedCount === 1
+        ? "Saved to Unassigned."
+        : `${response.savedCount ?? 0} saved, ${response.closedCount ?? 0} closed.`;
+    showResult(`${outcome}${skipped}${warning}`);
     if (response.undoToken) void refreshUndo().catch(() => undefined);
     // A second fast-save should operate on the remaining browser tabs.
     await refreshSources().catch(() => undefined);
@@ -295,6 +299,8 @@ async function refreshSources() {
   if (lookup !== sourceLookup) return;
   state.allTabs = tabs.filter(tab => typeof tab.id === "number");
   state.activeTab = state.allTabs.find(tab => tab.active) ?? null;
+  saveCurrent.disabled =
+    !state.activeTab || !capturableTabs([state.activeTab]).length;
   tabCount.textContent = `${state.allTabs.length} open in this window`;
   updateSelectionCounts();
   updateDestination();
@@ -304,16 +310,16 @@ async function refreshSources() {
  * Open the shared dialog with the selected tabs and their Chrome group metadata.
  * @param {OpenPicker} openPicker - Renders a new picker instance.
  * @param {chrome.tabs.Tab[]} tabs - Sources captured at the time of activation.
- * @param {boolean} close - Initial value for the dialog close option.
+ * @param {SaveDialogOptions} options - Available destinations and initial close preference.
  * @returns {Promise<void>} Resolves after requesting the dialog.
  */
 async function openSavePicker(
   openPicker: OpenPicker,
   tabs: chrome.tabs.Tab[],
-  close: boolean
+  options: SaveDialogOptions
 ) {
   const groups = await chrome.tabGroups.query({});
-  openPicker(tabs, groups, close);
+  openPicker(tabs, groups, options);
 }
 
 /**
@@ -340,7 +346,10 @@ async function consumeSaveIntent(openPicker: OpenPicker) {
   )
     return;
   const tab = await chrome.tabs.get(intent.tabId);
-  await openSavePicker(openPicker, [tab], false);
+  await openSavePicker(openPicker, [tab], {
+    closeAfterSave: false,
+    collectionsOnly: false,
+  });
 }
 
 /**
@@ -354,17 +363,31 @@ export function initializePopup(openPicker: OpenPicker) {
     .forEach(button => {
       button.addEventListener("click", event => {
         const mode = button.dataset.selection as TabSelectionMode;
+        const choice = destination.value;
+        const target: ToolbarDestination =
+          choice === "picker"
+            ? "picker"
+            : choice.startsWith("group:")
+              ? { kind: "existing", groupId: choice.slice("group:".length) }
+              : { kind: "session" };
         void saveTabs(
           event,
           tabsForSelection(state.allTabs, state.activeTab, mode),
+          target,
           closeAfterSave.checked,
           openPicker
         );
       });
     });
-  addCurrent.addEventListener("click", event => {
+  saveCurrent.addEventListener("click", event => {
     if (state.activeTab)
-      void saveTabs(event, [state.activeTab], false, openPicker);
+      void saveTabs(
+        event,
+        [state.activeTab],
+        UNASSIGNED_QUICK_SAVE,
+        false,
+        openPicker
+      );
   });
   destination.addEventListener("change", updateDestination);
   closeAfterSave.addEventListener("change", () => {

@@ -15,7 +15,7 @@ export function TabFavicon({
   const dimensions = size === "compact" ? "h-6 w-6" : "h-8 w-8";
   return failed ? (
     <span
-      className={`${dimensions} shrink-0 rounded bg-[#6b8c7e] text-center text-white`}
+      className={`${dimensions} grid shrink-0 place-items-center rounded-md bg-[#416553] text-sm font-bold text-white`}
       aria-hidden="true"
     >
       {tab.content.icon}

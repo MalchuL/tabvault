@@ -20,7 +20,9 @@ The extension owns sync in extension contexts. Other browser contexts use a shar
 
 ## Authoritative replacement
 
-Clear, full replacement, scoped replacement, and backup restore change the server generation. Clients with an older generation receive 409 without uploading. Settings offers **Export local copy and load server library**: export the local copy, then explicitly replace its library and pending queue with the current server snapshot. Preferences remain local.
+Clear, full replacement, scoped replacement, and backup restore change the server generation. After saving a connection or encountering a generation conflict, the client checks the authenticated `GET /api/v1/health` response before sending changes. A different `generation` stops the upload. Older servers can omit that field. In that case, or if the library changes during the request, the sync endpoint rejects a stale generation with HTTP 409 and applies no changes.
+
+The browser retains pending edits and displays **Sync paused** in the workspace and toolbar popup. Reconnect to the previous server or choose **Export local copy and load server library** in Settings. After confirmation, TabVault starts a JSON download of the local copy and requests the server snapshot without sending edits. It preserves display preferences and cancels replacement if the confirmed connection or local library changed.
 
 A fresh client with no generation may upload its pending local records. A client that has learned a generation cannot silently switch to a restored or unrelated server library.
 

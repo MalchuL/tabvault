@@ -11,8 +11,9 @@ type StorageConnectionPanelStorage = {
 };
 /** Storage and server connection state for StorageConnectionPanelProps. */
 type StorageConnectionPanelConnection = {
-  online: boolean;
-  isSaving: boolean;
+  dirty: boolean;
+  busy: boolean;
+  checkResult?: { message: string; failed: boolean };
   onSave: () => void;
   onCheck: () => void;
 };
@@ -39,7 +40,7 @@ type StorageConnectionPanelProps = {
  */
 export function StorageConnectionPanel({
   storage: { storageMode, onStorageModeChange },
-  connection: { online, isSaving, onSave, onCheck },
+  connection: { dirty, busy, checkResult, onSave, onCheck },
   credentials: {
     serverUrl,
     apiKey,
@@ -51,34 +52,13 @@ export function StorageConnectionPanel({
 }: StorageConnectionPanelProps) {
   const isBackendMode = storageMode === "backend";
   return (
-    <section
-      className={`border border-[#ded9cd] bg-[#fffdf8] p-5 shadow-[0_8px_24px_rgba(24,38,31,0.035)]${isBackendMode ? "" : " lg:col-span-2"}`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.13em] text-[#858980]">
-            <Server className="h-3.5 w-3.5" />{" "}
-            {isBackendMode ? "API connection" : "Storage"}
-          </p>
-          <h2 className="mt-2 text-[16px] font-bold">
-            {isBackendMode
-              ? online
-                ? "Backend preferred"
-                : "Backend preferred · local fallback"
-              : "Local only"}
-          </h2>
-        </div>
-        {isBackendMode && (
-          <span
-            className={`mt-1 h-2.5 w-2.5 rounded-full ${online ? "bg-[#6e9870]" : "bg-[#c95f46]"}`}
-          />
-        )}
-      </div>
-      <fieldset className="mt-5 border-t border-[#e8e3d8] pt-4">
-        <legend className="font-mono text-[8px] uppercase tracking-[0.1em] text-[#858980]">
-          Storage mode
-        </legend>
-        <div className="mt-2 grid grid-cols-2 gap-2">
+    <section className="min-w-0 rounded-lg border bg-card p-5">
+      <h2 className="flex items-center gap-2 font-semibold">
+        <Server className="size-4" /> Storage and sync
+      </h2>
+      <fieldset disabled={busy} className="mt-4 min-w-0">
+        <legend className="text-sm font-medium">Storage mode</legend>
+        <div className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
           {(
             [
               ["local", "Local only"],
@@ -91,136 +71,152 @@ export function StorageConnectionPanel({
               type="button"
               onClick={() => onStorageModeChange(mode)}
               aria-pressed={storageMode === mode}
-              className={`border px-2 py-2 text-left font-mono text-[8px] uppercase tracking-[0.06em] ${storageMode === mode ? "border-[#e95224] bg-[#fff0ea] text-[#c84b26]" : "border-[#ded9cd] text-[#697068] hover:bg-[#f9f7f1]"}`}
+              className="h-auto min-h-9 whitespace-normal border border-transparent px-1 text-[13px] text-muted-foreground aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground"
             >
               {label}
             </Button>
           ))}
         </div>
-        <p className="mt-2 text-[11px] leading-5 text-[#767b73]">
+        <p className="mt-2 text-sm leading-5 text-muted-foreground">
           {isBackendMode
-            ? "Changes are saved locally first, then pushed when this server is reachable."
-            : "Links stay only in this browser or extension profile."}
+            ? "Save changes in this browser first, then sync them with your server."
+            : "Keep tabs and collections in this browser profile."}
         </p>
-      </fieldset>
-      {isBackendMode && (
-        <>
-          <label className="mt-5 block">
-            <span className="font-mono text-[8px] uppercase tracking-[0.1em] text-[#858980]">
+        {isBackendMode && (
+          <>
+            <label
+              htmlFor="server-url"
+              className="mt-5 block text-sm font-medium"
+            >
               API endpoint
-            </span>
+            </label>
             <Input
+              id="server-url"
+              type="url"
+              autoCapitalize="off"
+              spellCheck={false}
               value={serverUrl}
               onChange={event => onServerUrlChange(event.target.value)}
-              className="mt-1.5 w-full border-b border-[#cfc9bc] bg-[#f9f7f1] px-2 py-2 font-mono text-[11px] outline-none focus:border-[#e95224]"
+              className="mt-1.5"
             />
-          </label>
-          <label className="mt-4 block">
-            <span className="font-mono text-[8px] uppercase tracking-[0.1em] text-[#858980]">
+            <label
+              htmlFor="server-key"
+              className="mt-4 block text-sm font-medium"
+            >
               API key
-            </span>
+            </label>
             <div className="relative mt-1.5">
               <Input
+                id="server-key"
                 value={apiKey}
                 onChange={event => onApiKeyChange(event.target.value)}
                 type={showApiKey ? "text" : "password"}
                 autoComplete="off"
-                className="w-full border-b border-[#cfc9bc] bg-[#f9f7f1] py-2 pl-2 pr-9 font-mono text-[11px] outline-none focus:border-[#e95224]"
+                spellCheck={false}
+                className="pr-10"
               />
               <Button
                 variant="ghost"
+                size="icon"
                 type="button"
                 onClick={onToggleApiKey}
                 aria-label={showApiKey ? "Hide API key" : "Show API key"}
                 aria-pressed={showApiKey}
-                className="absolute inset-y-0 right-0 flex items-center px-2 text-[#858980] hover:text-[#18261f]"
+                className="absolute inset-y-0 right-0 text-muted-foreground"
               >
-                {showApiKey ? (
-                  <EyeOff className="h-3.5 w-3.5" />
-                ) : (
-                  <Eye className="h-3.5 w-3.5" />
-                )}
+                {showApiKey ? <EyeOff /> : <Eye />}
               </Button>
             </div>
-          </label>
-        </>
-      )}
-      <div className="mt-5 flex gap-3">
-        <Button
-          variant="ghost"
-          onClick={onSave}
-          disabled={isSaving}
-          className="rounded bg-[#e95224] px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-white hover:bg-[#d94a1e] disabled:bg-[#c8c1b6]"
-        >
-          {isSaving ? "Saving…" : isBackendMode ? "Save & check" : "Save"}
-        </Button>
-        {isBackendMode && (
-          <Button
-            variant="ghost"
-            onClick={onCheck}
-            className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#687067] hover:text-[#e95224]"
-          >
-            Check now
-          </Button>
+          </>
         )}
-      </div>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button onClick={onSave}>
+            {isBackendMode ? "Save & check" : "Save"}
+          </Button>
+          {isBackendMode && (
+            <Button variant="outline" onClick={onCheck}>
+              Check now
+            </Button>
+          )}
+        </div>
+      </fieldset>
+      {dirty && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {isBackendMode
+            ? "Save this connection to use it for sync and recovery."
+            : "Save to stop syncing with the server."}
+        </p>
+      )}
+      {checkResult && (
+        <p
+          role={checkResult.failed ? "alert" : "status"}
+          className={`mt-3 text-sm [overflow-wrap:anywhere] ${checkResult.failed ? "text-destructive" : "text-foreground"}`}
+        >
+          {checkResult.message}
+        </p>
+      )}
     </section>
   );
 }
 
 type LibraryRefreshPanelProps = {
   refreshInterval: number;
-  online: boolean;
-  isRefreshingLibrary: boolean;
+  synced: boolean;
+  disabled: boolean;
   onIntervalChange: (seconds: number) => void;
   onRefresh: () => void;
 };
 
 /**
- * Show automatic and manual library refresh controls.
- * Manual refresh stays disabled while offline or while a refresh is already running.
- * @param {LibraryRefreshPanelProps} props - Display values and callbacks supplied by the owner.
- * @returns {React.ReactElement} Automatic refresh choices and manual refresh action.
+ * Show the last saved connection's sync result and allow explicit retry.
+ * @param {LibraryRefreshPanelProps} props - Interval, availability and settings callbacks.
+ * @returns {React.ReactElement} Scheduled and manual library refresh actions.
  */
 export function LibraryRefreshPanel({
   refreshInterval,
-  isRefreshingLibrary,
+  synced,
+  disabled,
   onIntervalChange,
   onRefresh,
 }: LibraryRefreshPanelProps) {
   return (
-    <section className="border border-[#ded9cd] bg-[#fffdf8] p-5 shadow-[0_8px_24px_rgba(24,38,31,0.035)]">
-      <p className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.13em] text-[#858980]">
-        <RefreshCw className="h-3.5 w-3.5" /> Library refresh
-      </p>
-      <h2 className="mt-2 text-[16px] font-bold">
-        {refreshInterval
-          ? `Every ${refreshInterval >= 3600 ? `${refreshInterval / 3600} hour` : `${refreshInterval / 60} min`}`
-          : "Manual refresh"}
+    <section className="rounded-lg border bg-card p-5">
+      <h2 className="flex flex-wrap items-center gap-2 font-semibold">
+        <RefreshCw className="size-4" /> Library refresh
+        {synced && (
+          <span
+            role="status"
+            className="rounded-md bg-[#e6f0e5] px-2 py-1 text-xs text-[#2c5a38]"
+          >
+            Synced to server
+          </span>
+        )}
       </h2>
-      <p className="mt-4 text-[12px] leading-5 text-[#697068]">
-        Pull the server library and merge it with tabs and collections already
-        stored in this browser or extension.
+      <p className="mt-3 text-sm text-muted-foreground">
+        Check for changes from other devices. Local edits still sync when
+        automatic refresh is off.
       </p>
-      <div className="mt-5 grid grid-cols-5 gap-2">
+      <div
+        role="group"
+        aria-label="Automatic refresh interval"
+        className="my-4 flex flex-wrap gap-1.5"
+      >
         {LIBRARY_REFRESH_INTERVALS.map(({ seconds, label }) => (
           <Button
-            variant="ghost"
-            key={String(seconds)}
+            variant="outline"
+            size="sm"
+            key={seconds}
+            disabled={disabled}
             onClick={() => onIntervalChange(seconds)}
-            className={`border px-2 py-2 font-mono text-[9px] uppercase ${refreshInterval === seconds || (!seconds && !refreshInterval) ? "border-[#e95224] bg-[#fff0ea] text-[#c84b26]" : "border-[#ded9cd] text-[#767b73] hover:bg-[#f9f7f1]"}`}
+            aria-pressed={refreshInterval === seconds}
+            className="flex-1 px-2 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground"
           >
             {label}
           </Button>
         ))}
       </div>
-      <Button
-        variant="ghost"
-        onClick={onRefresh}
-        disabled={isRefreshingLibrary}
-        className="mt-5 rounded bg-[#e95224] px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-white hover:bg-[#d94a1e] disabled:bg-[#c8c1b6]"
-      >
-        {isRefreshingLibrary ? "Refreshing…" : "Refresh library now"}
+      <Button variant="outline" onClick={onRefresh} disabled={disabled}>
+        Refresh library now
       </Button>
     </section>
   );
@@ -229,7 +225,8 @@ export function LibraryRefreshPanel({
 type ClearDataPanelProps = {
   isBackendMode: boolean;
   pendingClear: "browser" | "server" | "both" | null;
-  isClearing: boolean;
+  busy: boolean;
+  unsaved: boolean;
   onPendingClearChange: (target: "browser" | "server" | "both" | null) => void;
   onConfirmClear: () => void;
 };
@@ -243,78 +240,81 @@ type ClearDataPanelProps = {
 export function ClearDataPanel({
   isBackendMode,
   pendingClear,
-  isClearing,
+  busy,
+  unsaved,
   onPendingClearChange,
   onConfirmClear,
 }: ClearDataPanelProps) {
   return (
-    <section className="border border-[#ded9cd] bg-[#fffdf8] p-5 shadow-[0_8px_24px_rgba(24,38,31,0.035)] lg:col-span-2">
-      <p className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.13em] text-[#858980]">
-        <Trash2 className="h-3.5 w-3.5" /> Clear data
-      </p>
-      <h2 className="mt-2 text-[16px] font-bold">
-        Remove saved tabs and collections
+    <section className="rounded-lg border bg-card p-5">
+      <h2 className="flex items-center gap-2 font-semibold">
+        <Trash2 className="size-4 text-destructive" /> Clear data
       </h2>
-      <p className="mt-4 max-w-2xl text-[12px] leading-5 text-[#697068]">
+      <p className="mt-3 max-w-3xl text-sm leading-5 text-muted-foreground">
         {isBackendMode
-          ? "Clearing the browser library empties this profile. Refreshing later can restore the server copy. Clearing the server writes an empty library after a backup; this browser can upload its copy again on the next sync. Use Clear both to wipe both copies. Connection settings are kept."
-          : "Clearing the browser library empties this profile. Storage settings are kept."}
+          ? "Clear saved tabs and collections from one or both locations. Clearing the server creates a backup. Your connection settings stay in place."
+          : "Remove saved tabs and collections from this profile. Storage settings stay in place."}
       </p>
-      <div className="mt-5 flex flex-wrap gap-3">
+      <div className="mt-4 flex flex-wrap gap-2">
         <Button
-          variant="ghost"
+          variant="outline"
+          disabled={busy}
           onClick={() => onPendingClearChange("browser")}
-          className="inline-flex items-center gap-1.5 border border-[#ded9cd] px-3 py-2 font-mono text-[9px] uppercase tracking-[0.08em] text-[#687067] hover:border-[#c95f46] hover:text-[#c95f46]"
         >
-          <Eraser className="h-3.5 w-3.5" /> Clear browser library
+          <Eraser /> Clear browser library
         </Button>
         {isBackendMode && (
           <>
             <Button
-              variant="ghost"
+              variant="outline"
+              disabled={busy}
               onClick={() => onPendingClearChange("server")}
-              className="inline-flex items-center gap-1.5 border border-[#ded9cd] px-3 py-2 font-mono text-[9px] uppercase tracking-[0.08em] text-[#687067] hover:border-[#c95f46] hover:text-[#c95f46]"
             >
-              <Server className="h-3.5 w-3.5" /> Clear server library
+              <Server /> Clear server library
             </Button>
             <Button
-              variant="ghost"
+              variant="outline"
+              disabled={busy}
+              className="text-destructive hover:bg-[#fff0ea]"
               onClick={() => onPendingClearChange("both")}
-              className="inline-flex items-center gap-1.5 border border-[#c95f46] bg-[#fff0ea] px-3 py-2 font-mono text-[9px] uppercase tracking-[0.08em] text-[#c84b26] hover:bg-[#ffe4d8]"
             >
-              <Trash2 className="h-3.5 w-3.5" /> Clear both
+              <Trash2 /> Clear both
             </Button>
           </>
         )}
       </div>
       {pendingClear && (
-        <div className="mt-5 border border-[#e8cfc4] bg-[#fff7f3] p-4">
-          <p className="text-[13px] font-bold text-[#8a3a28]">
+        <div className="mt-5 rounded-lg border border-[#e8cfc4] bg-[#fff7f3] p-4">
+          <p className="text-sm font-bold text-[#8a3a28]">
             {pendingClear === "both"
               ? "Clear this browser and the server library?"
               : pendingClear === "server"
                 ? "Clear every tab and collection on the server?"
                 : "Clear every tab and collection in this browser?"}
           </p>
-          <p className="mt-2 text-[12px] leading-5 text-[#7a5348]">
+          <p className="mt-2 text-sm leading-5 text-[#7a5348]">
             This cannot be undone from Settings
             {pendingClear !== "browser"
               ? ", though the server keeps a timestamped backup."
               : "."}
           </p>
-          <div className="mt-4 flex gap-3">
+          {unsaved && pendingClear !== "browser" && (
+            <p role="status" className="mt-2 text-sm">
+              Save the connection before clearing server data.
+            </p>
+          )}
+          <div className="mt-4 flex flex-wrap gap-2">
             <Button
-              variant="ghost"
+              variant="destructive"
               onClick={onConfirmClear}
-              disabled={isClearing}
-              className="rounded bg-[#c95f46] px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-white hover:bg-[#b4533e] disabled:bg-[#c8c1b6]"
+              disabled={busy || (unsaved && pendingClear !== "browser")}
             >
-              {isClearing ? "Clearing…" : "Confirm clear"}
+              Confirm clear
             </Button>
             <Button
               variant="ghost"
+              disabled={busy}
               onClick={() => onPendingClearChange(null)}
-              className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#687067] hover:text-[#e95224]"
             >
               Cancel
             </Button>

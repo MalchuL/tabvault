@@ -36,8 +36,8 @@ export function LibrarySearchInput({
 }: LibrarySearchInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   return (
-    <div className="flex flex-wrap items-center gap-3 py-2 sm:flex-nowrap border-b border-[#bcb6a8] bg-[#fffdf8] px-4 transition focus-within:border-[#e95224] focus-within:shadow-[0_8px_24px_rgba(24,38,31,0.04)]">
-      <Search className="h-4 w-4 shrink-0 text-[#c1431b]" />
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-input bg-card px-3 py-1.5 shadow-xs focus-within:border-ring focus-within:ring-1 focus-within:ring-ring sm:flex-nowrap">
+      <Search className="size-4 shrink-0 text-primary" />
       <Input
         ref={inputRef}
         value={query}
@@ -50,13 +50,13 @@ export function LibrarySearchInput({
             ? `search-result-${activeResultId}`
             : undefined
         }
-        className="h-auto min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-0 text-[15px] font-medium shadow-none outline-none placeholder:text-[#626a60] focus-visible:ring-0"
+        className="h-8 min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-0 text-[15px] font-medium shadow-none outline-none placeholder:text-[#626a60] focus-visible:ring-0"
       />
       <NativeSelect
         value={searchGroupFilter}
         onChange={event => onGroupFilterChange(event.target.value)}
         aria-label="Filter search by collection"
-        className="order-last h-9 w-full border-0 border-t bg-transparent px-0 text-sm text-[#596353] shadow-none outline-none sm:order-none sm:h-auto sm:w-auto sm:max-w-[200px] sm:border-t-0"
+        className="order-last h-8 w-full min-w-0 rounded-none border-0 border-t border-border bg-transparent px-0 text-sm text-muted-foreground shadow-none outline-none sm:order-none sm:w-auto sm:max-w-[200px] sm:border-l sm:border-t-0 sm:pl-3"
       >
         <option value="all">All collections</option>
         <option value="unassigned">[Unassigned]</option>

@@ -103,7 +103,7 @@ export default function CustomProperties() {
 
   return (
     <main className="mx-auto max-w-5xl px-5 py-6 sm:px-8">
-      <h1 className="mt-2 font-['DM_Sans'] text-2xl font-bold tracking-[-0.04em]">
+      <h1 className="mt-2 text-2xl font-bold tracking-[-0.04em]">
         Custom Properties
       </h1>
       <p className="mt-2 max-w-2xl text-sm text-[#687067]">
@@ -138,7 +138,7 @@ export default function CustomProperties() {
         {Object.entries(schema).map(([propertyName, definition]) => (
           <Card
             key={propertyName}
-            className="gap-0 rounded-none border-[#ded9cd] bg-[#fffdf8] p-4 shadow-none"
+            className="gap-0 rounded-lg bg-card p-4 shadow-none"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -226,7 +226,7 @@ export default function CustomProperties() {
           ))}
         </section>
       )}
-      <Card className="mt-5 gap-0 rounded-none border-[#ded9cd] bg-[#fffdf8] p-5 shadow-none">
+      <Card className="mt-5 gap-0 rounded-lg bg-card p-5 shadow-none">
         <h2 className="font-semibold">Add or update a property</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <Input

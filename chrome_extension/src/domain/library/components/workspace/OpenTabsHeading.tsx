@@ -1,6 +1,7 @@
-import { Fullscreen, Plus, X } from "lucide-react";
+import { Pencil, Plus, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
+import { IconButton } from "@/components/shared/IconButton";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { renameLiveWindow } from "@/extension/live-tabs";
@@ -107,10 +108,10 @@ export function OpenTabsHeading({
 
   return (
     <div
-      className={`flex h-full items-center gap-1 border-b border-border px-0.5 ${isWindow ? "bg-muted" : "bg-muted/45 pl-4"}`}
+      className={`flex h-full items-center gap-1.5 border-b border-border px-1.5 ${isWindow ? "bg-muted" : "bg-[#f9f7f1] pl-4"}`}
     >
       <Checkbox
-        className="size-3.5"
+        className="size-4"
         checked={checkedState}
         aria-label={`Select all tabs in ${row.title}`}
         onCheckedChange={() => onSelect(ids, !checked)}
@@ -126,7 +127,7 @@ export function OpenTabsHeading({
       {editing && isWindow ? (
         <>
           {currentLabel && (
-            <span className="shrink-0 text-xs font-semibold">
+            <span className="shrink-0 text-xs font-semibold max-[440px]:sr-only">
               Current window
             </span>
           )}
@@ -145,23 +146,43 @@ export function OpenTabsHeading({
       ) : (
         <Heading
           aria-label={isWindow ? `${displayTitle} (${ids.length})` : undefined}
-          title={displayTitle}
-          className="flex min-w-0 flex-1 items-baseline gap-1 text-xs font-semibold"
+          className="flex min-w-0 flex-1 items-center gap-1 text-xs font-semibold"
         >
-          {currentLabel && <span className="shrink-0">Current window ·</span>}
           {isWindow ? (
-            <button
-              ref={renameButton}
-              type="button"
-              className="min-w-0 cursor-pointer truncate rounded-sm text-left hover:underline focus-visible:outline-2 focus-visible:outline-offset-1"
-              aria-label={`Rename ${row.title.toLowerCase()}`}
-              title={`Rename window: ${row.title}`}
-              onClick={() => setInitialName(row.name.custom ?? "")}
-            >
-              {row.title}
-            </button>
+            <>
+              <OpenTabsAction
+                label={`Focus ${row.title.toLowerCase()}`}
+                title={`Focus ${row.title}`}
+                className="h-6 w-auto min-w-0 shrink justify-start gap-1 text-[length:inherit] font-semibold text-foreground hover:underline"
+                action={async () => {
+                  const { state } = await chrome.windows.get(row.window.id);
+                  await chrome.windows.update(row.window.id, {
+                    focused: true,
+                    state: state === "minimized" ? "normal" : undefined,
+                  });
+                }}
+              >
+                {currentLabel && (
+                  <span className="shrink-0">
+                    Current<span className="max-[440px]:hidden"> window</span> ·
+                  </span>
+                )}
+                <span className="truncate">{row.title}</span>
+              </OpenTabsAction>
+              <IconButton
+                ref={renameButton}
+                label={`Rename ${row.title.toLowerCase()}`}
+                title="Edit window name in TabVault"
+                className="h-6 w-8"
+                onClick={() => setInitialName(row.name.custom ?? "")}
+              >
+                <Pencil className="size-3.5" aria-hidden="true" />
+              </IconButton>
+            </>
           ) : (
-            <span className="truncate">{row.title}</span>
+            <span className="truncate" title={row.title}>
+              {row.title}
+            </span>
           )}
           <span className="shrink-0 font-normal text-muted-foreground">
             ({ids.length})
@@ -199,19 +220,6 @@ export function OpenTabsWindowActions({ row }: { row: WindowRow }) {
         }
       >
         <Plus className="size-3.5" />
-      </OpenTabsAction>
-      <OpenTabsAction
-        label={`Focus ${title}`}
-        title="Focus window"
-        action={async () => {
-          const { state } = await chrome.windows.get(row.window.id);
-          await chrome.windows.update(row.window.id, {
-            focused: true,
-            state: state === "minimized" ? "normal" : undefined,
-          });
-        }}
-      >
-        <Fullscreen className="size-3.5" />
       </OpenTabsAction>
       <SaveControls
         tabs={row.tabs}

@@ -37,10 +37,12 @@ By default, the server stores its SQLite database at `~/.local/share/tabvault/ta
 
 The command above sets the server API key to `admin`, matching the extension's default for trusted local use. Leave the server running, then connect the extension:
 
-1. Click the extension toolbar icon, choose **Open TabVault workspace**, and open **Settings**.
+1. Click the extension toolbar icon, choose **Library**, and open **Settings**.
 2. Under **Storage mode**, select **Backend preferred**. New installations use **Local only** until you enable the backend.
 3. Keep **API endpoint** at `http://127.0.0.1:47821` (without `/api/v1`) and **API key** at `admin`.
-4. Click **Save & check**. A successful connection shows **Server connected** and a green indicator, and synchronizes the library. Use **Check now** to test the connection again.
+4. Use **Check now** to test the endpoint and key without saving or uploading changes. Click **Save & check** to save the connection and sync the library. **Synced to server** appears after the server acknowledges all pending edits.
+
+If **Sync paused** appears, your edits remain in this browser. Check the endpoint and API key, then retry with **Refresh library now**. After a server switch, reset, or restore, the server may have a different library. Reconnect to the previous server to keep syncing your local edits. To switch libraries, choose **Export local copy and load server library** and confirm. This downloads your browser copy, including pending edits, and replaces it with the server library. You can also save **Local only** to work without a server.
 
 API key validation is enabled only when the server has a nonempty `TABVAULT_HTTP__API_KEY`, supplied through the environment or `server/.env`. With no server key configured, a local server accepts any key, so **Check now** can succeed even if you change the extension's key. The extension's default `admin` does not configure authentication on the server.
 

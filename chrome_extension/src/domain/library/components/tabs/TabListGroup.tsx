@@ -143,7 +143,7 @@ export function GroupSeparator({
             ? groupColorBackground(groupColor, 18)
             : undefined,
       }}
-      className="flex min-h-10 items-start justify-between gap-3 border-y border-[#dfdbd0] bg-[#f9f7f1] px-3 py-2 text-xs text-[#626a60]"
+      className="flex min-h-10 items-start justify-between gap-2 border-y bg-[#f9f7f1] px-2 py-1.5 text-xs text-muted-foreground sm:px-3"
     >
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
         <div className="grid min-w-0 flex-1 grid-cols-[24px_32px_minmax(0,1fr)_32px] items-center gap-1.5">
@@ -181,7 +181,7 @@ export function GroupSeparator({
           )}
           <CollectionNameEditor
             name={groupName}
-            className="text-sm font-semibold leading-5"
+            className="text-sm font-semibold leading-5 text-foreground"
             onRename={
               groupId !== "unassigned" && onRename
                 ? name => onRename(groupId, name)
@@ -284,7 +284,9 @@ export function GroupSeparator({
           </div>
         )}
       </div>
-      <span className="shrink-0 pt-2">{tabCount} tabs</span>
+      <span className="shrink-0 pt-2">
+        {tabCount} {tabCount === 1 ? "tab" : "tabs"}
+      </span>
     </div>
   );
 }

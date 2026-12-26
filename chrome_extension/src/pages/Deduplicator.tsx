@@ -217,7 +217,7 @@ export default function Deduplicator() {
           <Button
             disabled={running || !plan.clusters.length}
             onClick={() => void execute()}
-            className="bg-[#e95224] px-4 py-2 text-sm font-bold text-white disabled:opacity-45"
+            className="font-semibold"
           >
             {running
               ? "Applying fixed plan…"
@@ -241,7 +241,7 @@ export default function Deduplicator() {
                   setFixedPlan(undefined);
                   setResult(undefined);
                 }}
-                className="font-mono text-[9px] uppercase text-[#687067] underline"
+                className="text-xs font-medium text-[#687067] underline"
               >
                 Discard fixed plan
               </Button>
@@ -257,12 +257,12 @@ export default function Deduplicator() {
             return (
               <article
                 key={cluster.hash}
-                className="border border-[#dcd7cc] bg-[#fffdf8] p-4"
+                className="rounded-lg border bg-card p-4"
               >
                 <p className="truncate text-sm font-bold">
                   {survivor?.content.url}
                 </p>
-                <p className="mt-2 font-mono text-[10px] uppercase text-[#687067]">
+                <p className="mt-2 font-mono text-xs text-[#687067]">
                   Keep {cluster.survivorId} · archive{" "}
                   {cluster.duplicateIds.join(", ")}
                 </p>

@@ -1,32 +1,34 @@
 /*
- * Signal Library design reminder: warm paper field, editorial rules, forest-black typography,
- * and TabVault Orange (#F05A28) reserved for the active object or critical affordance.
+ * The warm paper background uses bright orange for actions and focus, with
+ * deeper orange for small text and controls with light labels.
  */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  --radius: 0.75rem;
+  --radius: 0.625rem;
+  --navigation: #f9f7f1;
   --background: #f6f3ec;
   --foreground: #18261f;
   --card: #fffdf8;
   --card-foreground: #18261f;
   --popover: #fffdf8;
   --popover-foreground: #18261f;
+  --brand: #e95224;
   --primary: #c1431b;
   --primary-foreground: #fffaf2;
   --secondary: #ebe8df;
   --secondary-foreground: #18261f;
   --muted: #efede6;
   --muted-foreground: #626a60;
-  --accent: #f0ece2;
-  --accent-foreground: #18261f;
+  --accent: #fff0ea;
+  --accent-foreground: #a63613;
   --destructive: #bf3f30;
   --destructive-foreground: #fffaf2;
   --border: #dfdbd0;
-  --input: #dfdbd0;
-  --ring: #e95224;
+  --input: #aaa99f;
+  --ring: var(--brand);
 }
 
 @layer base {
@@ -35,11 +37,10 @@
     outline-color: color-mix(in srgb, var(--ring) 50%, transparent);
   }
   html {
-    background: #f6f3ec;
+    background: var(--background);
   }
   body {
-    @apply bg-background text-foreground;
-    font-family: "Manrope", sans-serif;
+    @apply bg-background font-sans text-foreground;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
@@ -52,6 +53,44 @@
   ::selection {
     background: #f6b8a3;
     color: #18261f;
+  }
+}
+
+@layer components {
+  .navigation-surface {
+    background: var(--navigation);
+    color: var(--foreground);
+  }
+
+  /* The bright orange needs dark labels at the capture button's small size. */
+  .navigation-surface .capture-active-tab {
+    background: var(--brand);
+    color: #1e1109;
+  }
+
+  .navigation-surface .capture-active-tab:hover {
+    background: #f86738;
+  }
+
+  .navigation-surface .navigation-item {
+    @apply h-10 w-full justify-start gap-2.5 rounded-md px-3 text-left text-sm font-medium;
+    color: #50574f;
+  }
+
+  .navigation-surface .navigation-item:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+
+  .navigation-surface .navigation-item[aria-current="page"] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+    box-shadow: inset 3px 0 var(--brand);
+  }
+
+  .navigation-count {
+    @apply ml-auto text-xs tabular-nums;
+    color: var(--muted-foreground);
   }
 }
 

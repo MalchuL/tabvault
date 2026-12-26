@@ -57,7 +57,10 @@ export function TabList({
         !navigation.query)
   );
   return (
-    <div data-testid="tab-list" className="border-t border-[#dcd7cc]">
+    <div
+      data-testid="tab-list"
+      className="overflow-clip rounded-lg border bg-card shadow-xs"
+    >
       {orderedBuckets.map(([id, members]) => {
         const group = groups.find(g => g.id === id);
         const collapsed = collections.collapsed.has(id);

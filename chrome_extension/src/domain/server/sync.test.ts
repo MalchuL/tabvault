@@ -8,8 +8,18 @@ import {
 import { emptyBrowserVault, toServerDocument } from "@/domain/library/codec";
 import { commitLibrary } from "@/domain/library/store";
 import { changePropertyDefinition } from "@/domain/library/properties";
-import { readBrowserVault, writeBrowserVault } from "./browserStorage";
-import { reconcileSync, synchronizeLibrary, type SyncResponse } from "./sync";
+import {
+  readBrowserVault,
+  readSyncStatus,
+  writeBrowserVault,
+} from "./browserStorage";
+import {
+  loadServerLibrary,
+  reconcileSync,
+  saveConnection,
+  synchronizeLibrary,
+  type SyncResponse,
+} from "./sync";
 afterEach(() => vi.unstubAllGlobals());
 function harness() {
   const data: Record<string, string> = { "tabvault-storage-mode": "backend" };
@@ -180,10 +190,80 @@ it("does not discard edits made while explicit server adoption is in flight", as
       };
     })
   );
-  const { loadServerLibrary } = await import("./sync");
   await expect(loadServerLibrary()).rejects.toThrow("local library changed");
   expect((await readBrowserVault())?.library.tabs[0].content.url).toBe(
     "https://new.example"
   );
   await expect(loadServerLibrary(false)).rejects.toThrow("still pending");
+});
+
+it("reports conflicts from older servers and clears the alert only after a successful retry", async () => {
+  harness();
+  const current = await commitLibrary(v =>
+    captureTabs(v, [{ url: "https://example.com" }])
+  );
+  current.sync.generation = "original";
+  await writeBrowserVault(current);
+  const settings = {
+    mode: "backend",
+    url: "http://other",
+    key: "test-key",
+  } as const;
+  await saveConnection(settings);
+  const health = {
+    ok: true,
+    json: async () => ({ status: "ok", schemaVersion: 5 }),
+  };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(health)
+    .mockResolvedValueOnce({
+      ok: false,
+      status: 409,
+      json: async () => ({ detail: "Conflict" }),
+    })
+    .mockResolvedValueOnce(health)
+    .mockImplementationOnce(async () => {
+      expect((await readSyncStatus())?.error).toContain("different library");
+      return {
+        ok: true,
+        json: async () => ({
+          generation: current.sync.generation,
+          document: toServerDocument(current),
+          acknowledged: Object.values(current.sync.pending).map(c => c.token),
+          propertyTimes: {},
+          tombstones: [],
+        }),
+      };
+    });
+  vi.stubGlobal("fetch", fetch);
+  await expect(synchronizeLibrary()).rejects.toThrow("Conflict");
+  expect(await readBrowserVault()).toEqual(current);
+  expect(await readSyncStatus()).toMatchObject({
+    state: "pending",
+    requiresCheck: true,
+    error: expect.stringContaining("different library"),
+  });
+  await synchronizeLibrary();
+  expect(await readSyncStatus()).toMatchObject({ state: "synced" });
+  expect((await readSyncStatus())?.error).toBeUndefined();
+  expect((await readBrowserVault())?.sync.pending).toEqual({});
+});
+
+it("refuses recovery for a connection changed in another context before exporting or loading", async () => {
+  harness();
+  const fetch = vi.fn();
+  const exportLocal = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const previous = {
+    mode: "backend",
+    url: "http://previous",
+    key: "test-key",
+  } as const;
+  await saveConnection({ ...previous, url: "http://other" });
+  await expect(
+    loadServerLibrary(true, { connection: previous, exportLocal })
+  ).rejects.toThrow("Connection settings changed");
+  expect(fetch).not.toHaveBeenCalled();
+  expect(exportLocal).not.toHaveBeenCalled();
 });

@@ -22,7 +22,7 @@ from domain.transfer.mapper import TransferMapper
 from lib.pagination import ListOptions, Page, PaginatedResponse
 from lib.responses import json_data, success
 from lib.time import utc_now
-from models import Base, TabTimestamps
+from models import Base, LibraryMetadata, TabTimestamps
 
 
 def test_single_tab_dto_preserves_url_and_uses_camel_case_aliases() -> None:
@@ -182,6 +182,8 @@ async def test_repositories_persist_exact_saved_url(tmp_path: Path) -> None:
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
     async with factory() as db:
+        metadata = LibraryMetadata(id=1)
+        db.add(metadata)
         tabs = TabRepository(db)
         original = "https://example.com/repository?x=1#section"
         tab = TabMapper.from_create_dto(
@@ -194,7 +196,12 @@ async def test_repositories_persist_exact_saved_url(tmp_path: Path) -> None:
         await db.commit()
         loaded = await tabs.get(tab.id)
         assert loaded is not None and loaded.content.url == original
-        assert await SystemRepository(db).health_counts(utc_now()) == (1, 0, 1)
+        assert await SystemRepository(db).health_summary(utc_now()) == (
+            metadata.generation,
+            1,
+            0,
+            1,
+        )
     await dispose_database()
 
 

@@ -68,10 +68,10 @@ export function OpenTabRow({
 
   return (
     <div
-      className={`flex h-full items-center gap-1 border-b border-border/60 px-1 ${checked ? "bg-primary/15" : current ? "bg-primary/[0.08]" : "hover:bg-muted/70"}`}
+      className={`flex h-full items-center gap-1 border-b border-border px-1.5 ${checked ? "bg-[#ffe4d5]" : current ? "bg-accent" : "hover:bg-muted"}`}
     >
       <Checkbox
-        className="size-6"
+        className="size-4 mr-0.5"
         checked={checked}
         aria-label={`Select ${title}`}
         onClick={event => onSelect(event.shiftKey)}
@@ -79,7 +79,7 @@ export function OpenTabRow({
       <OpenTabSwitch
         tab={tab}
         current={current}
-        className={`group h-7 min-w-0 flex-1 justify-start gap-1 p-0.5 text-left text-xs hover:bg-transparent has-[>svg]:px-0.5 sm:text-sm ${current ? "font-bold text-primary" : ""}`}
+        className={`group h-7 min-w-0 flex-1 justify-start gap-1 p-0.5 text-left text-xs hover:bg-transparent has-[>svg]:px-0.5 sm:text-sm ${current ? "font-bold text-accent-foreground" : ""}`}
         onSelect={onSelect}
         tooltipSearch={search && { pattern: search, highlight }}
       >

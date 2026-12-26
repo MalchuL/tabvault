@@ -42,7 +42,7 @@ export type CloseUndo = {
  * @param {chrome.tabs.Tab[]} tabs - Browser tab snapshots.
  * @returns {CapturableTab[]} Distinct HTTP(S) tabs with browser identities.
  */
-function capturableTabs(tabs: chrome.tabs.Tab[]): CapturableTab[] {
+export function capturableTabs(tabs: chrome.tabs.Tab[]): CapturableTab[] {
   const seen = new Set<number>();
   return tabs.filter((tab): tab is CapturableTab => {
     if (

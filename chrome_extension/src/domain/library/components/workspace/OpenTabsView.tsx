@@ -41,6 +41,7 @@ import { OpenTabsAction } from "./OpenTabsAction";
 import { OpenTabsBlock, type OpenTabsScroll } from "./OpenTabsBlock";
 import { OpenTabsList } from "./OpenTabsList";
 import { SaveControls } from "./SaveControls";
+import { useOpenTabDrag } from "./useOpenTabDrag";
 
 const VIEW_KEY = "tabvault.openTabsView";
 
@@ -75,6 +76,7 @@ function createScrollMemory(): OpenTabsScroll {
  * @returns {React.ReactElement} Open Tabs workspace or browser availability status.
  */
 export default function OpenTabsView() {
+  const drag = useOpenTabDrag();
   const { vault } = useLibrary();
   const headingId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
@@ -232,9 +234,10 @@ export default function OpenTabsView() {
 
   return (
     <section
+      {...drag}
       ref={workspace}
       aria-labelledby={headingId}
-      className="flex min-h-0 flex-1 flex-col gap-1.5"
+      className="flex min-h-0 flex-1 flex-col gap-2"
       onKeyDownCapture={event => {
         const { key, target } = event;
         if (
@@ -273,10 +276,13 @@ export default function OpenTabsView() {
         <>
           <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1">
             <div className="shrink-0">
-              <h1 id={headingId} className="text-sm leading-4 font-semibold">
+              <h1
+                id={headingId}
+                className="text-[15px] leading-5 font-bold tracking-tight"
+              >
                 Open tabs
               </h1>
-              <p className="text-xs leading-3 text-muted-foreground">
+              <p className="text-xs leading-4 text-muted-foreground">
                 All windows
               </p>
             </div>
@@ -284,14 +290,14 @@ export default function OpenTabsView() {
               <div className="relative min-w-0">
                 <Search
                   aria-hidden="true"
-                  className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                  className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-primary"
                 />
                 <Input
                   ref={searchInput}
                   type="search"
-                  className="h-7 w-[min(10rem,43vw)] max-w-full bg-background py-0 ps-7 pe-2 text-xs md:text-xs"
+                  className="h-7 w-[min(10rem,43vw)] max-w-full bg-card py-0 ps-7 pe-2 text-xs md:text-xs"
                   aria-label="Search open tabs"
-                  placeholder="Search title or URL"
+                  placeholder="Title or URL"
                   value={query}
                   onChange={event => {
                     const value = event.target.value;
@@ -377,7 +383,7 @@ export default function OpenTabsView() {
             <div
               role="group"
               aria-label="Quick tab selection"
-              className="flex shrink-0 items-center gap-1"
+              className="ml-auto flex shrink-0 items-center gap-1"
             >
               <OpenTabsAction
                 label="Select duplicate open tabs"
@@ -418,7 +424,7 @@ export default function OpenTabsView() {
             aria-label="Tab selection actions"
             className={
               hasSelection
-                ? "flex flex-none flex-wrap items-center gap-x-0.5"
+                ? "flex flex-none flex-wrap items-center gap-x-0.5 rounded-md bg-accent px-2 py-1 text-accent-foreground"
                 : "sr-only"
             }
           >

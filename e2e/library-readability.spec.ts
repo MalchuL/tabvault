@@ -162,9 +162,15 @@ test("closed mobile navigation does not capture focus and Escape restores its tr
       .evaluate(sidebar => sidebar.contains(document.activeElement))
   ).toBe(false);
   await trigger.click();
-  await expect(
-    page.getByRole("button", { name: "Close navigation", exact: true })
-  ).toBeFocused();
+  const close = page.getByRole("button", {
+    name: "Close navigation",
+    exact: true,
+  });
+  await expect(close).toBeFocused();
+  await page
+    .getByLabel("Search your TabVault library")
+    .evaluate(input => input.focus());
+  await expect(close).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveAttribute("aria-expanded", "false");

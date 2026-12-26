@@ -60,12 +60,14 @@ function matchingCollections(choices: CollectionChoice[], query: string) {
   );
 }
 
-/** Offer searchable destinations inside a save dialog. @param {{selected?: string | null; onChoose: ChooseGroup}} props - Current destination and selection handler. @returns {React.JSX.Element} Search and collection buttons. */
+/** Offer searchable destinations inside a save dialog. @param {{selected?: string | null; includeUnassigned: boolean; onChoose: ChooseGroup}} props - Current destination, allowed scope and selection handler. @returns {React.JSX.Element} Search and collection buttons. */
 export function CollectionChoices({
   selected,
+  includeUnassigned,
   onChoose,
 }: {
   selected?: string | null;
+  includeUnassigned: boolean;
   onChoose: ChooseGroup;
 }) {
   const [query, setQuery] = useState("");
@@ -82,18 +84,18 @@ export function CollectionChoices({
         className="grid max-h-40 gap-1 overflow-y-auto"
         aria-label="Collections"
       >
-        {(!query.trim() ||
-          "unassigned".includes(query.trim().toLowerCase())) && (
-          <Button
-            type="button"
-            variant={selected === null ? "outline" : "ghost"}
-            aria-pressed={selected === null}
-            className="justify-start"
-            onClick={() => onChoose(null)}
-          >
-            Unassigned
-          </Button>
-        )}
+        {includeUnassigned &&
+          "unassigned".includes(query.trim().toLowerCase()) && (
+            <Button
+              type="button"
+              variant={selected === null ? "outline" : "ghost"}
+              aria-pressed={selected === null}
+              className="justify-start"
+              onClick={() => onChoose(null)}
+            >
+              Unassigned
+            </Button>
+          )}
         {choices.map(choice => (
           <Button
             key={choice.group.id}
@@ -111,12 +113,14 @@ export function CollectionChoices({
   );
 }
 
-/** Render the quick destinations only while the menu is mounted. @param {{recent: string[]; onChoose: (groupId?: string | null) => void}} props - Recent IDs and destination callback. @returns {React.JSX.Element} New, recent, searchable, and unassigned destinations. */
+/** Render the quick destinations only while the menu is mounted. @param {{recent: string[]; singleTab: boolean; onChoose: (groupId?: string | null) => void}} props - Recent IDs, whether Unassigned comes first, and the destination callback. @returns {React.JSX.Element} New, recent, searchable, and unassigned destinations. */
 function SaveMenuItems({
   recent,
+  singleTab,
   onChoose,
 }: {
   recent: string[];
+  singleTab: boolean;
   onChoose: (groupId?: string | null) => void;
 }) {
   const choices = useCollectionChoices();
@@ -127,8 +131,14 @@ function SaveMenuItems({
   const matches = matchingCollections(choices, query);
   const search = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLDivElement>(null);
+  const unassigned = (
+    <DropdownMenuItem onSelect={() => onChoose(null)}>
+      Unassigned
+    </DropdownMenuItem>
+  );
   return (
     <>
+      {singleTab && unassigned}
       <DropdownMenuItem onSelect={() => onChoose()}>
         New collection…
       </DropdownMenuItem>
@@ -193,20 +203,20 @@ function SaveMenuItems({
           </div>
         </DropdownMenuSubContent>
       </DropdownMenuSub>
-      <DropdownMenuItem onSelect={() => onChoose(null)}>
-        Unassigned
-      </DropdownMenuItem>
+      {!singleTab && unassigned}
     </>
   );
 }
 
-/** Offer the save menu and read recents when the menu opens. @param {{disabled: boolean; triggerRef: RefObject<HTMLButtonElement | null>; onChoose: (groupId?: string | null) => void}} props - Availability, trigger focus target, and a callback receiving a group ID, null for unassigned, or undefined for new. @returns {React.JSX.Element} Dropdown and destination items. */
+/** Offer the save menu and read recents when the menu opens. @param {{disabled: boolean; singleTab: boolean; triggerRef: RefObject<HTMLButtonElement | null>; onChoose: (groupId?: string | null) => void}} props - Availability, single-tab scope, trigger focus target, and a callback receiving a group ID, null for unassigned, or undefined for new. @returns {React.JSX.Element} Dropdown and destination items. */
 export function SaveCollectionMenu({
   disabled,
+  singleTab,
   triggerRef,
   onChoose,
 }: {
   disabled: boolean;
+  singleTab: boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
   onChoose: (groupId?: string | null) => void;
 }) {
@@ -248,7 +258,11 @@ export function SaveCollectionMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
-        <SaveMenuItems recent={recent} onChoose={onChoose} />
+        <SaveMenuItems
+          recent={recent}
+          singleTab={singleTab}
+          onChoose={onChoose}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   );

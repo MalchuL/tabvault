@@ -85,6 +85,10 @@ export function LibraryProvider({
       if ("tabvault-v3" in changes || "tabvault-sync-status" in changes)
         reload();
     };
+    // Show the last outcome during a slow startup retry and in the read-only popup.
+    void readSyncStatus().then(status => {
+      if (active) setSyncStatus(status);
+    });
     globalThis.addEventListener(LIBRARY_CHANGED, reload);
     window.addEventListener("storage", reload);
     globalThis.chrome?.storage?.onChanged?.addListener(changed);

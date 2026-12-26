@@ -141,7 +141,7 @@ export function OpenTabsList({
       ref={scroller}
       role="region"
       aria-label="Open tab list"
-      className="thin-scrollbar min-h-0 flex-1 overflow-y-auto rounded-lg border border-[#ded9cd] bg-[#fffdf8]"
+      className="thin-scrollbar min-h-0 flex-1 overflow-y-auto rounded-lg border bg-card shadow-xs"
       onKeyDown={navigate}
       onScroll={event => {
         const top = event.currentTarget.scrollTop;
@@ -166,6 +166,13 @@ export function OpenTabsList({
             <div
               key={row.key}
               role="listitem"
+              data-drop-row={row.kind === "tab" ? row.tab.id : undefined}
+              data-drop-group={
+                row.kind === "group" ? row.groups[0].id : undefined
+              }
+              data-drop-window={
+                row.kind === "window" ? row.window.id : undefined
+              }
               aria-setsize={rows.length}
               aria-posinset={index + 1}
               className={virtual ? "absolute inset-x-0" : undefined}

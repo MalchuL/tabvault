@@ -184,7 +184,7 @@ test("quick save shows only icons and counts and disables an empty range", async
   await expect(capture).toHaveAccessibleDescription(
     "Tabs stay open after saving."
   );
-  for (const width of [584, 360, 320]) {
+  for (const width of [800, 584, 360, 320]) {
     await page.setViewportSize({ width, height: 500 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth)
@@ -192,6 +192,26 @@ test("quick save shows only icons and counts and disables an empty range", async
     await expect(
       capture.getByRole("button", { name: /Save selected tabs/i })
     ).toBeInViewport();
+    const bounds = await capture
+      .locator("select, input, [data-selection]")
+      .evaluateAll(controls =>
+        controls.map(control => {
+          const { top, bottom, left, right } = control.getBoundingClientRect();
+          return { top, bottom, left, right };
+        })
+      );
+    expect(bounds).toHaveLength(6);
+    expect(Math.max(...bounds.map(box => box.top))).toBeLessThan(
+      Math.min(...bounds.map(box => box.bottom))
+    );
+    for (let i = 1; i < bounds.length; i++)
+      expect(bounds[i].left).toBeGreaterThanOrEqual(bounds[i - 1].right);
+    const current = await page
+      .getByRole("button", { name: "Save current tab to Unassigned" })
+      .boundingBox();
+    expect(current!.y + current!.height).toBeLessThanOrEqual(
+      Math.min(...bounds.map(box => box.top))
+    );
   }
 });
 
@@ -317,9 +337,15 @@ test("Right saves into an existing collection from the same popup", async ({
     .click();
   const dialog = page.getByRole("dialog", { name: "Save tabs to TabVault" });
   await expect(dialog.getByText("Will save 1 tab.")).toBeVisible();
+  await expect(
+    dialog.getByLabel("Destination").locator("option:checked")
+  ).toHaveText("New collection");
   await dialog
     .getByLabel("Destination", { exact: true })
     .selectOption("existing");
+  await expect(dialog.getByRole("button", { name: "Unassigned" })).toHaveCount(
+    0
+  );
   await dialog.getByRole("button", { name: /^Research/ }).click();
   await dialog.getByRole("button", { name: "Save tabs", exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -343,15 +369,19 @@ test("Right saves into an existing collection from the same popup", async ({
   ]);
 });
 
-test("popup appends the active tab without closing even when close is checked", async ({
+test("the current-tab button sends an explicit Unassigned destination and keeps the tab open", async ({
   page,
 }) => {
-  await page.getByLabel("Save to", { exact: true }).selectOption("unassigned");
+  await page.getByLabel("Save to", { exact: true }).selectOption("picker");
   await page.getByLabel("Close tabs after saving").check();
   await page
-    .getByRole("button", { name: "Add current tab without closing" })
+    .getByRole("button", { name: "Save current tab to Unassigned" })
     .press("Enter");
-  await expect(page.getByText("1 saved, 0 closed.")).toBeVisible();
+  await expect(page.getByText("Saved to Unassigned.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel("Save to", { exact: true })).toHaveValue(
+    "picker"
+  );
   await expect
     .poll(() => page.evaluate(() => Reflect.get(window, "popupCalls")))
     .toEqual([
@@ -367,7 +397,7 @@ test("popup appends the active tab without closing even when close is checked", 
             url: "https://example.com/active",
           },
         ],
-        destination: { kind: "existing", groupId: null },
+        destination: { kind: "existing", groupId: null, order: "prepend" },
         closeAfterSave: false,
       },
     ]);
