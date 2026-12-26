@@ -375,11 +375,10 @@
   background: var(--card);
 }
 
-/* Scale card contents individually so the grid keeps its 4px tab gaps. */
+/* Keep tile sizes in viewport pixels so dragging preserves the grab point. */
 .open-tab-card > :first-child,
 .open-tab-group > :first-child,
-.open-tab-card-actions,
-.open-tab-tile {
+.open-tab-card-actions {
   zoom: 0.875;
 }
 
@@ -448,8 +447,8 @@
 
 .open-tab-tile[data-open-tab] {
   position: relative;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 2px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -460,7 +459,18 @@
 }
 
 #popup-content [data-open-tab] {
+  user-select: none;
+  transition-property: background-color, border-color, color;
   cursor: grab;
+}
+
+#popup-content [data-open-tab]:active {
+  cursor: grabbing;
+}
+
+#popup-content [data-dnd-dragging] {
+  background-color: var(--card);
+  opacity: 0.9;
 }
 
 #popup-content [data-drop-edge="top"] > div {

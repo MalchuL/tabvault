@@ -1,4 +1,5 @@
 import { useState, type MouseEvent, type ReactNode } from "react";
+import { useDraggable } from "@dnd-kit/react";
 import { Globe } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -84,9 +85,10 @@ export function OpenTabSwitch({
   tileState,
 }: OpenTabSwitchProps) {
   const title = tab.title || tab.url || "New tab";
+  const { ref } = useDraggable({ id: tab.id });
   const [failedIcon, setFailedIcon] = useState<string>();
   const icon = tab.favIconUrl;
-  const iconSize = tileState ? "size-6" : "size-5";
+  const iconSize = tileState ? "size-[21px]" : "size-5";
   const showIcon =
     icon &&
     icon !== failedIcon &&
@@ -122,7 +124,7 @@ export function OpenTabSwitch({
           aria-label={`Switch to ${title}`}
           aria-pressed={tileState?.selected}
           data-open-tab={tab.id}
-          draggable
+          ref={ref}
           data-match={tileState?.match || undefined}
           data-current-match={tileState?.activeMatch || undefined}
           data-dimmed={tileState?.dimmed || undefined}

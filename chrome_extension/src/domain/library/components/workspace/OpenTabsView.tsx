@@ -22,6 +22,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { DragDropProvider } from "@dnd-kit/react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -76,7 +77,7 @@ function createScrollMemory(): OpenTabsScroll {
  * @returns {React.ReactElement} Open Tabs workspace or browser availability status.
  */
 export default function OpenTabsView() {
-  const drag = useOpenTabDrag();
+  const { onScrollCapture, ...drag } = useOpenTabDrag();
   const { vault } = useLibrary();
   const headingId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
@@ -234,8 +235,8 @@ export default function OpenTabsView() {
 
   return (
     <section
-      {...drag}
       ref={workspace}
+      onScrollCapture={onScrollCapture}
       aria-labelledby={headingId}
       className="flex min-h-0 flex-1 flex-col gap-2"
       onKeyDownCapture={event => {
@@ -508,14 +509,16 @@ export default function OpenTabsView() {
               </>
             )}
           </div>
-          {blockView ? (
-            <OpenTabsBlock {...layoutProps} />
-          ) : (
-            <OpenTabsList
-              {...layoutProps}
-              details={{ groups: snapshot.groups, savedUrls }}
-            />
-          )}
+          <DragDropProvider {...drag}>
+            {blockView ? (
+              <OpenTabsBlock {...layoutProps} />
+            ) : (
+              <OpenTabsList
+                {...layoutProps}
+                details={{ groups: snapshot.groups, savedUrls }}
+              />
+            )}
+          </DragDropProvider>
         </>
       )}
     </section>

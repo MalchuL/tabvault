@@ -606,7 +606,7 @@ for (const layout of ["List", "Block"] as const) {
         id: number,
         selector: string,
         fraction: number,
-        edge: string,
+        edge: string | undefined,
         cancel = false
       ) => {
         const point = (selector: string, fraction: number) =>
@@ -629,18 +629,22 @@ for (const layout of ["List", "Block"] as const) {
         });
         await popup.send("Input.dispatchMouseEvent", {
           type: "mouseMoved",
-          x: from.x + 7,
-          y: from.y,
+          ...to,
           button: "left",
           buttons: 1,
         });
-        for (let i = 0; i < 2; i++)
-          await popup.send("Input.dispatchMouseEvent", {
-            type: "mouseMoved",
-            ...to,
-            button: "left",
-            buttons: 1,
-          });
+        // A single movement must put the grabbed part of the preview under the pointer.
+        await expect
+          .poll(() =>
+            popup.evaluate(`(() => {
+              const preview = document.querySelector('[data-dnd-dragging]');
+              const rect = preview?.getBoundingClientRect();
+              return !!rect && Math.abs(rect.x + rect.width / 2 - ${to.x}) < 2
+                && Math.abs(rect.y + rect.height / 2 - ${to.y}) < 2
+                && preview.querySelector("img, svg").getBoundingClientRect().width === ${layout === "Block" ? 21 : 20};
+            })()`)
+          )
+          .toBe(true);
         await expect
           .poll(() =>
             popup.evaluate(
@@ -648,8 +652,14 @@ for (const layout of ["List", "Block"] as const) {
             )
           )
           .toBe(edge);
-        // A native drag consumes Escape before it reaches the popup renderer.
-        if (cancel) await popup.send("Input.cancelDragging");
+        if (cancel)
+          for (const type of ["keyDown", "keyUp"])
+            await popup.send("Input.dispatchKeyEvent", {
+              type,
+              key: "Escape",
+              code: "Escape",
+              windowsVirtualKeyCode: 27,
+            });
         await popup.send("Input.dispatchMouseEvent", {
           type: "mouseReleased",
           ...to,
@@ -658,7 +668,9 @@ for (const layout of ["List", "Block"] as const) {
         });
         await expect
           .poll(() =>
-            popup.evaluate("!!document.querySelector('[data-drop-edge]')")
+            popup.evaluate(
+              "!!document.querySelector('[data-drop-edge], [data-dnd-dragging]')"
+            )
           )
           .toBe(false);
       };
@@ -677,6 +689,14 @@ for (const layout of ["List", "Block"] as const) {
           [a, -1],
         ]);
       await drag(b, tab(c), 0.8, layout === "List" ? "bottom" : "right");
+      await expect
+        .poll(() => positions(other))
+        .toEqual([
+          [c, group],
+          [b, group],
+        ]);
+      // Releasing over the source must not append it to the enclosing group.
+      await drag(c, tab(c), 0.8, undefined);
       await expect
         .poll(() => positions(other))
         .toEqual([
@@ -1077,6 +1097,41 @@ test("Open Tabs keeps rendering bounded for 500 tabs across 10 windows", async (
   const rows = list.getByRole("listitem");
   await expect(rows.first()).toHaveAttribute("aria-setsize", "510");
   expect(await rows.count()).toBeLessThan(50);
+  // Hold the favicon still at the edge while new rows scroll under the pointer.
+  const bounds = (await list.boundingBox())!;
+  const x = bounds.x + 48;
+  const y = bounds.y + bounds.height - 8;
+  await list
+    .locator('[data-open-tab="1"]')
+    .hover({ position: { x: 12, y: 14 } });
+  await page.mouse.down();
+  await page.mouse.move(x, y, { steps: 3 });
+  await expect
+    .poll(() => list.evaluate(el => el.scrollTop))
+    .toBeGreaterThan(320);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        ({ x, y }) => {
+          const preview = document
+            .querySelector("[data-dnd-dragging]")
+            ?.getBoundingClientRect();
+          return (
+            !!preview &&
+            Math.abs(preview.x + 12 - x) < 2 &&
+            Math.abs(preview.y + 14 - y) < 2 &&
+            !!document.elementFromPoint(x, y)?.closest("[data-drop-edge]")
+          );
+        },
+        { x, y }
+      )
+    )
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(
+    page.locator("[data-dnd-dragging], [data-drop-edge]")
+  ).toHaveCount(0);
   await list.evaluate(element => {
     element.scrollTop = element.scrollHeight;
   });
